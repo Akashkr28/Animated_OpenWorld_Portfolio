@@ -10,7 +10,8 @@ import { attachKeyboard, input, readMove } from './input'
 import { camera, player } from './playerState'
 import { arrival } from '../Arrival'
 import { heightAt, isWalkable, waterLevelAt } from '../world/heightfield'
-import { HOUSE, insideHouse, ROOM, SPAWN } from '../world/layout'
+import { coverDepth } from '../world/snowCover'
+import { HOUSE, insideHouse, porchHeight, ROOM, SPAWN } from '../world/layout'
 import { useGameStore } from '../../store/useGameStore'
 import { robot, setAmbience } from '../../lib/audio'
 
@@ -159,7 +160,8 @@ export default function Player() {
     }
     s.lift += (depth - s.lift) * Math.min(1, dt * 6)
     visual.current.position.copy(player.position)
-    visual.current.position.y += s.lift
+    player.raise += (Math.max(porchHeight(c.x, c.z), player.indoors ? 0 : coverDepth(c.x, c.z, heightAt(c.x, c.z)) * 0.9) - player.raise) * Math.min(1, dt * 12)
+    visual.current.position.y += s.lift + player.raise
     visual.current.rotation.set(0, player.yaw, 0)
     if (arrival.active) {
       // Only the model flies. The real position waits on the plaza, so grass grows there first.

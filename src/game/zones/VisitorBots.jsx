@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { coverDepth } from '../world/snowCover'
 import { heightAt, waterLevelAt } from '../world/heightfield'
 import { pillLabel } from '../world/labels'
 import { world } from '../world/uniforms'
@@ -106,7 +107,7 @@ export default function VisitorBots() {
       }
       list.push({
         ...bot, x, z,
-        y: Math.max(heightAt(x, z), waterLevelAt(x, z)) + HOVER,
+        y: Math.max(heightAt(x, z) + coverDepth(x, z, heightAt(x, z)), waterLevelAt(x, z)) + HOVER,
         yaw: (n % 628) / 100,
         phase: (n % 100) / 16,
         color: SHELLS[n % SHELLS.length],
@@ -139,7 +140,7 @@ export default function VisitorBots() {
   return (
     <>
       <instancedMesh ref={shells} args={[parts.shell, null, MAX_BOTS]} count={0} frustumCulled={false} castShadow>
-        <meshLambertMaterial />
+        <meshStandardMaterial roughness={0.85} />
       </instancedMesh>
       <instancedMesh ref={faces} args={[parts.face, null, MAX_BOTS]} count={0} frustumCulled={false}>
         <meshBasicMaterial vertexColors />

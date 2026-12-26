@@ -11,8 +11,8 @@ import { bulb } from '../world/glow'
 import { useGameStore } from '../../store/useGameStore'
 
 // The carved face is pale and the cut sides darker, so each logo reads like chiselled stone.
-const FACE = new THREE.MeshLambertMaterial({ color: '#dcd6e8', flatShading: true })
-const SIDES = new THREE.MeshLambertMaterial({ color: '#8f88a8', flatShading: true })
+const FACE = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#dcd6e8', flatShading: true })
+const SIDES = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#8f88a8', flatShading: true })
 const PLINTH = '#7d7697'
 const STEP = '#a39db6'
 
@@ -102,7 +102,7 @@ function Monument({ stone }) {
   useFrame((_, dt) => {
     const near = useGameStore.getState().nearby?.id === id
     // The inlay is a soft stripe by day and a lit band at night, brighter when you step up.
-    inlay.color.copy(base).multiplyScalar(0.9 + env.dark * 1.1 + (near ? 0.9 : 0))
+    inlay.color.copy(base).multiplyScalar(0.7 + env.dark * 0.1 + (near ? 0.2 : 0))
     logo.current.position.y = THREE.MathUtils.damp(logo.current.position.y, near ? 2.32 : 2.2, 6, dt)
     tag.current.material.opacity = THREE.MathUtils.damp(tag.current.material.opacity, near ? 1 : 0.75, 6, dt)
     ring.current.material.opacity = THREE.MathUtils.damp(ring.current.material.opacity, near ? 0.85 : 0.25 + env.dark * 0.35, 6, dt)
@@ -117,15 +117,15 @@ function Monument({ stone }) {
       </mesh>
       <mesh position-y={0.14} receiveShadow castShadow>
         <cylinderGeometry args={[1.45, 1.6, 0.28, 8]} />
-        <meshLambertMaterial color={PLINTH} flatShading />
+        <meshStandardMaterial roughness={0.85} color={PLINTH} flatShading />
       </mesh>
       <mesh position-y={0.58} castShadow receiveShadow>
         <boxGeometry args={[1.9, 0.6, 0.95]} />
-        <meshLambertMaterial color={STEP} flatShading />
+        <meshStandardMaterial roughness={0.85} color={STEP} flatShading />
       </mesh>
       <mesh position-y={0.91}>
         <boxGeometry args={[2.02, 0.07, 1.07]} />
-        <meshLambertMaterial color={PLINTH} flatShading />
+        <meshStandardMaterial roughness={0.85} color={PLINTH} flatShading />
       </mesh>
       <mesh position={[0, 0.58, 0.48]} material={inlay}>
         <planeGeometry args={[1.5, 0.08]} />
@@ -146,15 +146,15 @@ function Lamp({ x, z }) {
     <group position={[x, y, z]}>
       <mesh position-y={1.2} castShadow>
         <cylinderGeometry args={[0.06, 0.1, 2.4, 6]} />
-        <meshLambertMaterial color="#2e2c5c" />
+        <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
       </mesh>
       <mesh position-y={2.5}>
         <icosahedronGeometry args={[0.2, 0]} />
-        <primitive object={bulb('#ffd591')} attach="material" />
+        <primitive object={bulb('#ffb95e')} attach="material" />
       </mesh>
       <mesh position-y={2.72}>
         <coneGeometry args={[0.26, 0.18, 6]} />
-        <meshLambertMaterial color="#2e2c5c" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
       </mesh>
     </group>
   )

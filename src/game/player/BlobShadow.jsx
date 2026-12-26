@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { player } from './playerState'
 import { arrival } from '../Arrival'
+import { env } from '../world/environment'
 import { heightAt } from '../world/heightfield'
 
 export default function BlobShadow() {
@@ -24,9 +25,9 @@ export default function BlobShadow() {
     const { x, y, z } = player.position
     const ground = heightAt(x, z)
     const lift = Math.min(1, Math.max(0, y + arrival.offset.y - ground) / 3)
-    mesh.current.position.set(x, ground + 0.09, z)
+    mesh.current.position.set(x, ground + 0.09 + player.raise, z)
     mesh.current.scale.setScalar(1.5 - lift * 0.6)
-    mesh.current.material.opacity = 1 - lift * 0.65
+    mesh.current.material.opacity = (1 - lift * 0.65) * (1 - env.dark * 0.65) // at night his jets light this spot
   })
 
   return (

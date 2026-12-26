@@ -21,7 +21,8 @@ export default function ZoneMarker({ zone, label, height = 10 }) {
     // Holds a readable on-screen size at range and fades out up close.
     const size = THREE.MathUtils.clamp(distance * 0.05, 1.5, 3.8 + distance * 0.012)
     sprite.current.scale.set(size * aspect, size, 1)
-    sprite.current.material.opacity = THREE.MathUtils.smoothstep(distance, 9, 18) * (1 - THREE.MathUtils.smoothstep(distance, 130, 190))
+    sprite.current.material.opacity = THREE.MathUtils.smoothstep(distance, 9, 18) * (1 - THREE.MathUtils.smoothstep(distance, 70, 90))
+    sprite.current.visible = sprite.current.material.opacity > 0.12 // the last of a fade is only an outline
     beam.current.material.opacity = 0.05 + 0.38 * THREE.MathUtils.smoothstep(distance, 10, 34)
     gem.current.rotation.y = world.uTime.value * 0.8
     gem.current.position.y = height - 2 + Math.sin(world.uTime.value * 1.4) * 0.25
@@ -38,7 +39,7 @@ export default function ZoneMarker({ zone, label, height = 10 }) {
         <meshBasicMaterial color={zone.color} fog={false} />
       </mesh>
       <sprite ref={sprite} position-y={height + 0.2} renderOrder={10}>
-        <spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} fog={false} />
+        <spriteMaterial map={texture} transparent depthWrite={false} fog={false} />
       </sprite>
     </group>
   )

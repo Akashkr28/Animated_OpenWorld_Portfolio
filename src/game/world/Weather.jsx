@@ -1,23 +1,35 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { NOT_REFLECTED } from './mirror'
 import SharedShader from './SharedShader'
 import { env } from './environment'
-import { HOUSE, insideHouse, LANDMARKS, LANTERNS, PLAZA_LAMPS, landmark } from './layout'
-import { heightAt, mulberry32 } from './heightfield'
+import { HOUSE, insideHouse, LANDMARKS, PLAZA_LAMPS, landmark, porchHeight } from './layout'
+import { heightAt, mulberry32, TRAIL_LAMPS } from './heightfield'
 import { world } from './uniforms'
 import { player } from '../player/playerState'
+import { PORCH_ROOF, ROOF } from '../zones/cabin/cabin'
 
 const RAIN_BOX = 46
 const EAVES = 0.7 // rain and ripples stop this far out from the walls
-const HOUSE_BOUNDS = new THREE.Vector4(
-  HOUSE.x - HOUSE.halfW - EAVES, HOUSE.z - HOUSE.halfD - EAVES, HOUSE.x + HOUSE.halfW + EAVES, HOUSE.z + HOUSE.halfD + EAVES,
-)
+// Rain and snow stop at the cabin's roofs, wherever they'd meet the slope. Each roof is
+// [centre x, half its length, half its width, ridge height] and how steeply it falls.
+const roofs = [ROOF, PORCH_ROOF].map((r) => {
+  const top = heightAt(HOUSE.x, HOUSE.z) + r.ridge + 0.4
+  return `under(p, vec4(${(HOUSE.x + (r.x0 + r.x1) / 2).toFixed(2)}, ${((r.x1 - r.x0) / 2).toFixed(2)}, ${r.half.toFixed(2)}, ${top.toFixed(2)}), ${(r.sin / r.cos).toFixed(3)})`
+})
+const SHELTER = /* glsl */ `
+  float under(vec3 p, vec4 roof, float slope) {
+    float across = abs(p.z - ${HOUSE.z.toFixed(1)});
+    return step(abs(p.x - roof.x), roof.y) * step(across, roof.z) * step(p.y, roof.w - across * slope);
+  }
+  float sheltered(vec3 p) { return max(${roofs[0]}, ${roofs[1]}); }
+`
 
 function Rain({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uHouse: { value: HOUSE_BOUNDS },
+    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight,
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(3)
@@ -55,10 +67,10 @@ function Rain({ count }) {
           uniform float uTime, uWind;
           uniform vec2 uWindDir;
           uniform vec3 uCenter;
-          uniform vec4 uHouse;
           attribute vec3 aSeed;
           attribute vec2 aCorner;
           varying float vTail;
+          ${SHELTER}
           void main() {
             const float box = ${RAIN_BOX.toFixed(1)};
             vec2 drift = uWindDir * uWind * 11.0;
@@ -68,7 +80,7 @@ function Rain({ count }) {
             p = mod(p - uCenter, box) - box * 0.5 + uCenter + vec3(0.0, 10.0, 0.0);
 
             // The roof keeps the rain out of the house.
-            if (p.x > uHouse.x && p.x < uHouse.z && p.z > uHouse.y && p.z < uHouse.w) {
+            if (sheltered(p) > 0.5) {
               vTail = 0.0;
               gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
               return;
@@ -94,67 +106,74 @@ function Rain({ count }) {
   )
 }
 
-// Soft flakes drifting down around the player. Light all winter, heavy when it would rain.
+// Flakes drifting down around the player. Light all winter, heavy when it would rain. Most are tiny
+// specks, a few are big and close, and size decides how fast and how solid each one looks.
 function Snow({ count }) {
   const points = useRef()
   const uniforms = useMemo(() => ({
     uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uNight: world.uNight,
-    uCenter: { value: new THREE.Vector3() }, uHouse: { value: HOUSE_BOUNDS }, uAmount: { value: 0 },
+    uCenter: { value: new THREE.Vector3() }, uAmount: { value: 0 }, uPixels: { value: 600 },
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(17)
-    const seeds = new Float32Array(count * 3)
+    const seeds = new Float32Array(count * 3), kinds = new Float32Array(count * 2)
     for (let i = 0; i < seeds.length; i++) seeds[i] = rand()
+    for (let i = 0; i < kinds.length; i++) kinds[i] = rand()
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
     g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3))
+    g.setAttribute('aKind', new THREE.BufferAttribute(kinds, 2))
     return g
   }, [count])
 
-  useFrame(() => {
+  useFrame(({ camera, gl }) => {
     uniforms.uCenter.value.copy(player.position)
-    const amount = env.seasonMix.winter * (0.3 + env.rain * 0.7)
+    uniforms.uPixels.value = gl.domElement.height * 0.5 * camera.projectionMatrix.elements[5]
+    const amount = env.seasonMix.winter * (0.55 + env.rain * 0.45)
     uniforms.uAmount.value = amount
     points.current.visible = amount > 0.01
     geometry.setDrawRange(0, Math.floor(count * Math.min(1, amount * 1.2)))
   })
 
   return (
-    // Drawn after the other see-through layers, so water and haze don't paint over the flakes.
-    <points ref={points} geometry={geometry} frustumCulled={false} renderOrder={5}>
+    <points ref={points} layers={NOT_REFLECTED} geometry={geometry} frustumCulled={false} renderOrder={5}>
       <SharedShader
         transparent depthWrite={false} uniforms={uniforms}
         vertexShader={/* glsl */ `
-          uniform float uTime, uWind;
+          uniform float uTime, uWind, uPixels, uAmount;
           uniform vec2 uWindDir;
           uniform vec3 uCenter;
-          uniform vec4 uHouse;
           attribute vec3 aSeed;
-          varying float vFade;
+          attribute vec2 aKind;
+          varying float vAlpha;
+          ${SHELTER}
           void main() {
             const float box = 34.0;
-            vec2 drift = uWindDir * (0.6 + uWind * 3.5);
+            float big = pow(aKind.x, 5.0);
+            vec2 drift = uWindDir * (0.6 + uWind * 3.5) * mix(1.15, 0.85, big);
             // Fall speed must not depend on the starting height, or flakes bunch into layers over time.
-            float speed = 1.3 + fract(aSeed.x * 7.31 + aSeed.z * 3.17) * 0.9;
+            float speed = mix(0.7, 1.9, big) + aKind.y * 0.75;
             vec3 p = aSeed * box + vec3(drift.x, -speed, drift.y) * uTime;
-            p.x += sin(uTime * 0.9 + aSeed.z * 30.0) * 0.6;
-            p.z += cos(uTime * 0.7 + aSeed.x * 30.0) * 0.6;
+            float flutter = mix(0.75, 0.3, big);
+            p.x += sin(uTime * (0.6 + aKind.y * 0.8) + aSeed.z * 30.0) * flutter;
+            p.z += cos(uTime * (0.5 + aKind.x * 0.7) + aSeed.x * 30.0) * flutter;
             p = mod(p - uCenter, box) - box * 0.5 + uCenter + vec3(0.0, 8.0, 0.0);
-            vFade = (p.x > uHouse.x && p.x < uHouse.z && p.z > uHouse.y && p.z < uHouse.w) ? 0.0 : 1.0;
             vec4 view = viewMatrix * vec4(p, 1.0);
             // Flakes right at the lens would be huge blurs, so they fade out instead.
-            vFade *= smoothstep(2.0, 5.0, -view.z);
-            gl_Position = projectionMatrix * view;
-            gl_PointSize = clamp((2.5 + aSeed.z * 3.5) * 260.0 / max(-view.z, 1.0), 2.0, 15.0);
+            vAlpha = mix(0.42, 0.95, big) * (0.55 + aKind.y * 0.45) * smoothstep(1.6, 4.5, -view.z) * (1.0 - sheltered(p)) * min(1.0, 0.75 + uAmount * 0.5);
+            gl_Position = vAlpha < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
+            float size = mix(0.028, 0.115, big) * uPixels / max(-view.z, 1.0);
+            // Below about two pixels a flake would sparkle, so it dims instead of shrinking further.
+            vAlpha *= clamp(size / 2.2, 0.35, 1.0);
+            gl_PointSize = clamp(size, 2.2, 16.0);
           }`}
         fragmentShader={/* glsl */ `
-          uniform float uAmount, uNight;
-          varying float vFade;
+          uniform float uNight;
+          varying float vAlpha;
           void main() {
-            float d = length(gl_PointCoord - 0.5);
-            float a = smoothstep(0.5, 0.2, d) * vFade * min(1.0, uAmount * 2.2);
+            float a = smoothstep(0.5, 0.18, length(gl_PointCoord - 0.5)) * vAlpha;
             if (a < 0.02) discard;
-            gl_FragColor = vec4(vec3(1.15) * (1.0 - uNight * 0.4), a);
+            gl_FragColor = vec4(vec3(1.05) * (1.0 - uNight * 0.3), a);
           }`}
       />
     </points>
@@ -177,7 +196,7 @@ function Splashes({ count = 110 }) {
       if (d.age >= 1 && Math.random() < rain * 0.85) {
         d.x = player.position.x + (Math.random() - 0.5) * 34
         d.z = player.position.z + (Math.random() - 0.5) * 34
-        d.y = insideHouse(d.x, d.z, EAVES) ? -50 : Math.max(heightAt(d.x, d.z), 0) + 0.06
+        d.y = insideHouse(d.x, d.z, EAVES) || porchHeight(d.x, d.z) ? -50 : Math.max(heightAt(d.x, d.z), 0) + 0.06
         d.age = 0
         d.life = 0.26 + Math.random() * 0.2
       }
@@ -226,7 +245,7 @@ function Lightning() {
   )
 }
 
-// Leaves and petals carried on the wind, plus thin streaks of moving air.
+// Leaves and petals carried on the wind. None in winter, when the branches are bare.
 function WindParticles({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
@@ -235,15 +254,13 @@ function WindParticles({ count }) {
   const geometry = useMemo(() => {
     const rand = mulberry32(17)
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
-    const positions = new Float32Array(count * 12), seeds = new Float32Array(count * 16), corner = new Float32Array(count * 8), kinds = new Float32Array(count * 4)
+    const positions = new Float32Array(count * 12), seeds = new Float32Array(count * 16), corner = new Float32Array(count * 8)
     const index = []
     for (let i = 0; i < count; i++) {
       const s = [rand(), rand(), rand(), rand()]
-      const kind = i % 5 === 0 ? 1 : 0 // every fifth particle is an air streak
       corners.forEach((c, k) => {
         seeds.set(s, (i * 4 + k) * 4)
         corner.set(c, (i * 4 + k) * 2)
-        kinds[i * 4 + k] = kind
       })
       const v = i * 4
       index.push(v, v + 1, v + 2, v, v + 2, v + 3)
@@ -252,14 +269,13 @@ function WindParticles({ count }) {
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4))
     g.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2))
-    g.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1))
     g.setIndex(index)
     return g
   }, [count])
 
   useFrame(() => {
     uniforms.uCenter.value.copy(player.position)
-    mesh.current.visible = env.wind > 0.12
+    mesh.current.visible = env.wind > 0.12 && env.seasonMix.winter < 0.5
   })
 
   return (
@@ -272,10 +288,9 @@ function WindParticles({ count }) {
           uniform vec3 uCenter;
           attribute vec4 aSeed;
           attribute vec2 aCorner;
-          attribute float aKind;
           varying vec2 vUv;
           varying vec4 vSeed;
-          varying float vKind, vFade;
+          varying float vFade;
           void main() {
             const float box = 56.0;
             float speed = (3.0 + uWind * 15.0) * (0.7 + aSeed.w * 0.6);
@@ -286,38 +301,25 @@ function WindParticles({ count }) {
             p = vec3(mod(p.x - uCenter.x, box) - box * 0.5 + uCenter.x, mod(p.y, 11.0) + uCenter.y + 0.3, mod(p.z - uCenter.z, box) - box * 0.5 + uCenter.z);
 
             vec3 offset;
-            if (aKind > 0.5) {
-              vec3 side = vec3(0.0, 1.0, 0.0);
-              float bow = aCorner.x * aCorner.x;
-              offset = w * aCorner.x * (2.5 + uWind * 3.5) + side * (aCorner.y * 0.016 + bow * 0.28);
-              vFade = sin(fract(uTime * 0.42 + aSeed.z) * 3.14159) * smoothstep(0.3, 0.75, uWind) * 0.5;
-            } else {
-              float a = uTime * (2.5 + aSeed.x * 5.0) + aSeed.z * 9.0, b = uTime * (1.5 + aSeed.y * 3.0);
-              vec3 ax = vec3(cos(a), sin(a) * cos(b), sin(b));
-              vec3 ay = normalize(cross(ax, vec3(0.3, 0.8, 0.5)));
-              offset = (ax * aCorner.x + ay * aCorner.y * 0.6) * 0.085;
-              vFade = smoothstep(0.1, 0.32, uWind);
-            }
+            float a = uTime * (2.5 + aSeed.x * 5.0) + aSeed.z * 9.0, b = uTime * (1.5 + aSeed.y * 3.0);
+            vec3 ax = vec3(cos(a), sin(a) * cos(b), sin(b));
+            vec3 ay = normalize(cross(ax, vec3(0.3, 0.8, 0.5)));
+            offset = (ax * aCorner.x + ay * aCorner.y * 0.6) * 0.085;
+            vFade = smoothstep(0.1, 0.32, uWind);
             vUv = aCorner;
             vSeed = aSeed;
-            vKind = aKind;
             gl_Position = projectionMatrix * viewMatrix * vec4(p + offset, 1.0);
           }`}
         fragmentShader={/* glsl */ `
           uniform float uNight;
           varying vec2 vUv;
           varying vec4 vSeed;
-          varying float vKind, vFade;
+          varying float vFade;
           void main() {
             float dim = 1.0 - uNight * 0.7;
-            if (vKind > 0.5) {
-              float a = (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y);
-              gl_FragColor = vec4(vec3(1.0) * dim, a * vFade);
-            } else {
-              if (length(vUv) > 1.02) discard;
-              vec3 c = vSeed.x > 0.55 ? vec3(1.0, 0.6, 0.7) : mix(vec3(0.42, 0.68, 0.32), vec3(0.85, 0.62, 0.25), vSeed.y);
-              gl_FragColor = vec4(c * dim, vFade);
-            }
+            if (length(vUv) > 1.02) discard;
+            vec3 c = vSeed.x > 0.55 ? vec3(1.0, 0.6, 0.7) : mix(vec3(0.42, 0.68, 0.32), vec3(0.85, 0.62, 0.25), vSeed.y);
+            gl_FragColor = vec4(c * dim, vFade);
             #include <colorspace_fragment>
           }`}
       />
@@ -376,9 +378,8 @@ function NightGlows() {
   const geometry = useMemo(() => {
     const spots = [
       ...PLAZA_LAMPS.map(([x, z]) => [x, heightAt(x, z) + 2.75, z, 2.6]),
-      ...LANTERNS.map(([x, z]) => [x, heightAt(x, z) + 2.05, z, 2.3]),
-      [-35.5, heightAt(-35.5, 3) + 2.9, 3, 2.2],
-      [landmark('cove').x, heightAt(landmark('cove').x, landmark('cove').z) + 0.7, landmark('cove').z, 7],
+      ...TRAIL_LAMPS.map(({ x, z, top }) => [x, top + 0.15, z, 2.3]),
+      [landmark('cove').x, heightAt(landmark('cove').x, landmark('cove').z) + 0.7, landmark('cove').z, 3.6],
       [landmark('isle').x, heightAt(landmark('isle').x, landmark('isle').z) + 4.6, landmark('isle').z, 9],
       [landmark('grove').x, heightAt(landmark('grove').x, landmark('grove').z) + 2, landmark('grove').z, 6],
     ]
@@ -398,8 +399,9 @@ function NightGlows() {
           varying float vPulse;
           void main() {
             float r = length(gl_PointCoord - 0.5) * 2.0;
-            float a = pow(max(1.0 - r, 0.0), 1.7) * max(uNight, uRain * 0.6) * vPulse;
-            gl_FragColor = vec4(vec3(1.0, 0.72, 0.38) * a * 1.15, 1.0);
+            // Hollow in the middle, so the halo surrounds a lamp instead of washing over its shape.
+            float a = pow(max(1.0 - r, 0.0), 2.2) * mix(0.25, 1.0, smoothstep(0.0, 0.3, r)) * max(uNight, uRain * 0.6) * vPulse;
+            gl_FragColor = vec4(vec3(1.0, 0.6, 0.26) * a * 0.42, 1.0);
           }`}
       />
     </points>

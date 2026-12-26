@@ -43,7 +43,7 @@ const Dust = forwardRef(function Dust(_, ref) {
   return (
     <instancedMesh ref={mesh} args={[null, null, COUNT]} frustumCulled={false}>
       <icosahedronGeometry args={[1, 0]} />
-      <meshLambertMaterial color="#f4efe6" />
+      <meshStandardMaterial roughness={0.85} color="#f4efe6" />
     </instancedMesh>
   )
 })

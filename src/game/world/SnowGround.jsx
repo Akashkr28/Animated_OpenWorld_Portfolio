@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { player } from '../player/playerState'
+import { cabinUniforms, LIGHT } from '../zones/cabin/materials'
+import { env } from './environment'
+import { CAMP_GLSL } from './campfire'
+import { COVER_GLSL, coverUniforms, STEEP } from './snowCover'
+import { SNOW_GLSL } from './textures'
+import { world } from './uniforms'
+
+// Two sheets of snow that travel with the visitor: a fine one close by, and a coarse one around it
+// that melts into the plain snowy ground further out. They slide in whole cells, so the surface
+// itself stays perfectly still.
+const SHEETS = {
+  full: [{ size: 50, cell: 0.25 }, { size: 168, cell: 1.2 }],
+  light: [{ size: 40, cell: 0.4 }, { size: 120, cell: 1.5 }],
+}
+
+function sheet({ size, cell }, inner) {
+  const n = Math.round(size / cell)
+  const geometry = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
+  const uAt = { value: new THREE.Vector2() }
+  const uniforms = { ...cabinUniforms, ...coverUniforms, uAt, uWindDir: world.uWindDir, uMoonDir: world.uMoonDir }
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.66, color: '#ccd5e6' })
+  const fade = (size / 2).toFixed(1), hole = inner ? (inner.size / 2 - 1.5).toFixed(1) : null
+  material.customProgramCacheKey = () => `snow-ground-${size}`
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec2 uAt;
+        uniform float uSnow;
+        varying vec3 vOn;
+        varying float vDeep;
+        ${COVER_GLSL}
+        float coverHere(vec2 p, float land) {
+          ${hole ? `float out_ = 1.0 - smoothstep(${fade} * 0.72, ${fade} * 0.97, length(p - uAt));` : 'const float out_ = 1.0;'}
+          return coverAt(p, land) * uSnow * out_;
+        }`)
+      .replace('#include <beginnormal_vertex>', `
+        vec2 here = position.xz + uAt;
+        float land0 = landAt(here), step_ = ${(cell * 1.2).toFixed(3)};
+        vec2 hx = here + vec2(step_, 0.0), hz = here + vec2(0.0, step_);
+        float landX = landAt(hx), landZ = landAt(hz);
+        // Too steep to hold snow. Measured over a couple of metres, like the ground's own triangles.
+        vec2 fall = vec2(landAt(here + vec2(1.5, 0.0)) - landAt(here - vec2(1.5, 0.0)), landAt(here + vec2(0.0, 1.5)) - landAt(here - vec2(0.0, 1.5))) / 3.0;
+        float holds = 1.0 - smoothstep(${STEEP[0].toFixed(2)}, ${STEEP[1].toFixed(2)}, length(fall));
+        vDeep = coverHere(here, land0) * holds;
+        float top0 = land0 + vDeep;
+        vec3 objectNormal = normalize(vec3(top0 - landX - coverHere(hx, landX) * holds, step_, top0 - landZ - coverHere(hz, landZ) * holds));`)
+      .replace('#include <begin_vertex>', `
+        vec3 transformed = vec3(here.x, top0 + 0.012, here.y);
+        ${hole ? `// Tucked well below the fine sheet wherever that one covers it.
+        vec2 from = abs(position.xz);
+        transformed.y -= 0.7 * (1.0 - smoothstep(${hole} - 1.3, ${hole}, max(from.x, from.y)));` : ''}
+        vOn = transformed;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uSnow;
+        uniform vec2 uWindDir;
+        uniform vec3 uMoonDir;
+        varying vec3 vOn;
+        varying float vDeep;
+        float glint = 0.0;
+        ${LIGHT}
+        ${CAMP_GLSL}
+        ${SNOW_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Edges crumble away instead of ending in a line.
+        if (vDeep < 0.02 + texture2D(uSnowMap, vOn.xz / 0.7).b * 0.05) discard;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 upW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+        float pixel = length(fwidth(vOn)), near = 1.0 - smoothstep(0.006, 0.05, pixel), pit;
+        vec2 lean_ = snowLean(vOn.xz, near, pit);
+        // Wind ripples: close, wavering ridges, sharper on the sheltered side, in patches on open snow.
+        vec2 wander = texture2D(uSnowMap, vOn.xz / 9.0).rg - 0.5;
+        float along = dot(vOn.xz, vec2(0.83, 0.55)) + dot(wander, vec2(1.6, 1.1)) * 0.55 + sin(dot(vOn.xz, vec2(-0.55, 0.83)) * 0.9) * 0.22;
+        float wave = along * 15.0, patchy = smoothstep(0.34, 0.6, texture2D(uSnowMap, vOn.zx / 23.0).b) * smoothstep(0.12, 0.3, vDeep);
+        // A sine leaning downwind: a long gentle rise, then a quicker fall.
+        float slope = cos(wave + 0.55 * sin(wave));
+        lean_ = lean_ * 0.85 + vec2(0.83, 0.55) * slope * 0.2 * patchy * (1.0 - smoothstep(0.025, 0.09, pixel));
+        upW = normalize(upW + vec3(lean_.x, 0.0, lean_.y));
+        normal = normalize((viewMatrix * vec4(upW, 0.0)).xyz);
+        vec3 eyeW = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+        glint = snowSparkle(vOn, eyeW, pixel);
+        diffuseColor.rgb *= pit;`)
+      .replace('#include <opaque_fragment>', `
+        vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        float bright = dot(lit, vec3(0.333)), thin = exp(-vDeep * 16.0);
+        outgoingLight += vec3(0.1, 0.32, 0.85) * thin * bright * 0.3 + vec3(0.9, 0.96, 1.0) * glint * (bright * 5.0 + 0.04);
+        outgoingLight += diffuseColor.rgb * campLight(vOn, upW);
+        vec3 toHouse = vOn - uHouse;
+        float away = boxAway(toHouse.xz, vec2(${(4.1).toFixed(1)}, 3.6));
+        if (away < 6.4) outgoingLight += diffuseColor.rgb * cabinLight(toHouse, upW) * (1.0 - smoothstep(2.8, 6.3, away));
+        #include <opaque_fragment>`)
+  }
+  return { geometry, material, uAt, cell }
+}
+
+export default function SnowGround({ detail }) {
+  const group = useRef()
+  const sheets = useMemo(() => {
+    const [near, far] = SHEETS[detail ? 'full' : 'light']
+    return [sheet(near), sheet(far, near)]
+  }, [detail])
+  useEffect(() => () => sheets.forEach((s) => { s.geometry.dispose(); s.material.dispose() }), [sheets])
+
+  useFrame(() => {
+    group.current.visible = env.seasonMix.winter > 0.02 && !player.indoors
+    for (const { uAt, cell } of sheets) uAt.value.set(Math.round(player.position.x / cell) * cell, Math.round(player.position.z / cell) * cell)
+  })
+  return (
+    <group ref={group}>
+      {sheets.map((s, i) => <mesh key={i} geometry={s.geometry} material={s.material} frustumCulled={false} receiveShadow />)}
+    </group>
+  )
+}

@@ -2,6 +2,10 @@ import { useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
+import { AO_LAYER, SNOW_GLSL, snowMap, surfaces } from './textures'
+import { coverUniforms, YARD_GLSL } from './snowCover'
+import { CAMP_GLSL, campfire } from './campfire'
+import { WASH_GLSL } from './waves'
 import { heights, heightAt, meadowColor, meadowNoise, mulberry32, SEG, slopeAt, smoothstep, SPAN } from './heightfield'
 import { PATHS, SOCIAL, ZONES } from './layout'
 import { SEASON_GLSL, world } from './uniforms'
@@ -110,27 +114,90 @@ const CORE_SPAN = 170
 
 // Blends a sharper texture over the portfolio zones and darkens the ground when wet.
 function terrainMaterial(far, core) {
-  const material = new THREE.MeshLambertMaterial({ map: far, flatShading: true })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, map: far, flatShading: true })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCore = { value: core }
     shader.uniforms.uWet = world.uWet
-    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
+    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, ...surfaces, ...campfire, uTime: world.uTime })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vRockAt, vRockN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\nvRockAt = position;\nvRockN = normal;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\n${SEASON_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;`)
       .replace('#include <map_fragment>', `
         vec2 coreUv = vGround / ${CORE_SPAN.toFixed(1)} + 0.5;
         float inCore = 1.0 - smoothstep(0.42, 0.5, max(abs(coreUv.x - 0.5), abs(coreUv.y - 0.5)));
         vec4 ground = mix(texture2D(map, vMapUv), texture2D(uCore, vec2(coreUv.x, 1.0 - coreUv.y)), inCore);
         diffuseColor *= ground;
-        diffuseColor.rgb *= 1.0 - uWet * 0.26;`)
+        diffuseColor.rgb *= 1.0 - uWet * 0.26;
+        // The ground is painted from above, which smears down anything steep. Cliffs take their rock
+        // from three sides instead, blended by which way they face, so its grain is never stretched.
+        vec3 rockN = normalize(vRockN);
+        cliff = smoothstep(0.84, 0.68, rockN.y);
+        vec3 big = vRockAt / 5.2, small = vRockAt / 1.7, bx = dFdx(big), by = dFdy(big), sx = dFdx(small), sy = dFdy(small);
+        if (cliff > 0.01) {
+          vec3 side = pow(abs(rockN), vec3(5.0));
+          side /= side.x + side.y + side.z;
+          vec3 colour = vec3(0.0);
+          float open_ = 0.0;
+          for (int k = 0; k < 3; k++) {
+            float w = k == 0 ? side.x : k == 1 ? side.y : side.z;
+            if (w < 0.03) continue;
+            ivec2 a = k == 0 ? ivec2(2, 1) : k == 1 ? ivec2(0, 2) : ivec2(0, 1);
+            vec2 b = vec2(big[a.x], big[a.y]), s = vec2(small[a.x], small[a.y]);
+            vec2 bdx = vec2(bx[a.x], bx[a.y]), bdy = vec2(by[a.x], by[a.y]), sdx = vec2(sx[a.x], sx[a.y]), sdy = vec2(sy[a.x], sy[a.y]);
+            vec3 broad = textureGrad(uSurfColor, vec3(b, 2.0), bdx, bdy).rgb, close_ = textureGrad(uSurfColor, vec3(s, 2.0), sdx, sdy).rgb;
+            vec3 d1 = textureGrad(uSurfDetail, vec3(b, 2.0), bdx, bdy).rgb, d2 = textureGrad(uSurfDetail, vec3(s, 2.0), sdx, sdy).rgb;
+            colour += w * broad * close_ / 0.16;
+            open_ += w * textureGrad(uSurfDetail, vec3(b, ${AO_LAYER}.0), bdx, bdy).b;
+            vec2 lean2 = (d1.rg - 0.5) * 1.5 + (d2.rg - 0.5) * 0.9;
+            rockLean[a.x] += w * lean2.x;
+            rockLean[a.y] += w * lean2.y;
+          }
+          // Faint beds of paler and darker stone, tilted a little.
+          float bed = sin((vRockAt.y + vRockAt.x * 0.12 - vRockAt.z * 0.07) * 1.9 + colour.r * 1.5) * 0.5 + 0.5;
+          vec3 stone = vec3(0.235, 0.215, 0.235) * mix(0.8, 1.18, bed) * colour * mix(0.65, 1.0, open_);
+          diffuseColor.rgb = mix(diffuseColor.rgb, stone, cliff);
+        }`)
       // Autumn dries the meadows, and winter snow lies on everything above the waterline.
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (cliff > 0.01) {
+          // Smooth the coarse triangles, then let the rock's own relief shape the light.
+          vec3 shaped = normalize(normalize(vRockN) * 1.0 + rockLean * 1.1);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(shaped, 0.0)).xyz), cliff * 0.85));
+        }
         diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn * 0.55);
         float above = smoothstep(0.35, 1.0, seasonWorldPos(-vViewPosition).y);
-        diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.8 * above);`)
+        // Where the snow's been cleared, trodden patches and frozen ground show through.
+        float bare = smoothstep(0.42, 0.62, yardAt(vGround).g + (texture2D(uSnowMap, vGround / 3.4).b - 0.5) * 1.5 + (texture2D(uSnowMap, vGround / 0.8).b - 0.45) * 0.4);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.23, 0.17) * (0.6 + diffuseColor.g), bare * uSnow * 0.75);
+        diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.8 * above * (1.0 - bare * 0.88));
+        // Up close, the snow breaks into lumps, grain and glinting crystals.
+        float reachSnow = uSnow * above * (1.0 - smoothstep(16.0, 34.0, length(vViewPosition))) * (1.0 - cliff);
+        if (reachSnow > 0.01) {
+          vec3 groundAt = seasonWorldPos(-vViewPosition), groundUp = seasonWorldNormal(normal);
+          float pixel = length(fwidth(vGround)), pit;
+          vec2 lean = snowLean(vGround, 1.0 - smoothstep(0.006, 0.05, pixel), pit);
+          vec3 bumpy = normalize(groundUp + vec3(lean.x, 0.0, lean.y));
+          normal = normalize((viewMatrix * vec4(mix(groundUp, bumpy, reachSnow * 0.8), 0.0)).xyz);
+          diffuseColor.rgb *= mix(1.0, pit, reachSnow * 0.8);
+          groundGlint = snowSparkle(groundAt, normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz), pixel) * reachSnow;
+        }
+        // Sand the sea has just left stays dark and glossy, and dries from the top of the beach down.
+        if (vRockAt.y < 0.42) {
+          float soaked = smoothstep(-0.1, -0.2, vRockAt.y), ragged = vRockAt.y + (texture2D(uSnowMap, vGround / 2.3).b - 0.45) * 0.07;
+          if (soaked < 1.0) for (int k = 0; k < 7; k++) soaked = max(soaked, smoothstep(-0.012, 0.035, washAt(vGround, uTime - float(k) * 1.15) - ragged) * (1.0 - float(k) / 7.5));
+          float sandy = 1.0 - smoothstep(0.3, 0.42, vRockAt.y);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.44, 0.43, 0.46), soaked * sandy);
+          roughnessFactor = mix(roughnessFactor, 0.16, soaked * sandy);
+        }
+        // Packed snow and wet ground are smoother than grass, so they pick up a low sheen.
+        roughnessFactor = mix(roughnessFactor, 0.62, uSnow * above);
+        roughnessFactor = mix(roughnessFactor, 0.35, uWet * (1.0 - uSnow));`)
+      .replace('#include <opaque_fragment>', `
+        outgoingLight += diffuseColor.rgb * campLight(vRockAt, seasonWorldNormal(normal));
+        outgoingLight += vec3(0.9, 0.96, 1.0) * groundGlint * (dot(reflectedLight.directDiffuse, vec3(1.7)) + 0.04);
+        #include <opaque_fragment>`)
   }
   return material
 }

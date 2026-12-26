@@ -30,7 +30,7 @@ function Stone({ stone }) {
     <group position={[stone.x, y, stone.z]}>
       <mesh ref={body} position-y={1} scale={[0.72, 1.35, 0.55]} rotation-y={stone.index} castShadow>
         <dodecahedronGeometry args={[1, 0]} />
-        <meshLambertMaterial flatShading color={DORMANT} />
+        <meshStandardMaterial roughness={0.85} flatShading color={DORMANT} />
       </mesh>
       <mesh ref={aura} position-y={0.12} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[1.05, 1.45, 24]} />

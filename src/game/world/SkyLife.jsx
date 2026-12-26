@@ -64,6 +64,7 @@ export default function SkyLife() {
   useFrame(() => {
     const t = world.uTime.value
     birds.current.visible = env.night < 0.6 && env.rain < 0.4
+    clouds.current.visible = env.seasonMix.winter < 0.5 // the winter sky keeps only its soft, high cloud
     clouds.current.count = Math.round(6 + env.cloud * (CLOUDS - 6))
     materials.cloud.color.copy(env.cloudColor)
     flock.forEach((b, i) => {

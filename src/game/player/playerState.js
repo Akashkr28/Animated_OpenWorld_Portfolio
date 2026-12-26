@@ -7,6 +7,7 @@ export const player = {
   speed: 0,
   grounded: true,
   indoors: false,
+  raise: 0, // how far a porch step lifts the model above the ground
   sleeping: false,
   anim: 'idle',
   teleport: null, // { x, z } consumed by Player on the next frame

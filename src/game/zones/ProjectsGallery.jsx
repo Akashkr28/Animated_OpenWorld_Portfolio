@@ -62,7 +62,7 @@ function ProjectScreen({ project, x, z, y, index, id }) {
   const group = useRef()
   const beam = useRef()
   const screen = useMemo(() => screenMaterial(project.image), [project.image])
-  const edge = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(project.color).multiplyScalar(1.8) }), [project.color])
+  const edge = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(project.color).multiplyScalar(0.95) }), [project.color])
   useEffect(() => () => { screen.map?.dispose(); screen.dispose(); edge.dispose() }, [screen, edge])
   // Faces the middle of the gallery, where visitors walk in.
   const rest = Math.atan2(ZONES.projects.x - x, ZONES.projects.z - z)
@@ -91,7 +91,7 @@ function ProjectScreen({ project, x, z, y, index, id }) {
       <group ref={group} position-y={SCREEN_Y} rotation-y={rest}>
         <mesh castShadow>
           <boxGeometry args={[SCREEN_W + 0.14, SCREEN_H + 0.14, 0.07]} />
-          <meshLambertMaterial color="#1f1c42" />
+          <meshStandardMaterial roughness={0.85} color="#1f1c42" />
         </mesh>
         <mesh position-z={0.037} material={edge}>
           <planeGeometry args={[SCREEN_W + 0.07, SCREEN_H + 0.07]} />
@@ -101,7 +101,7 @@ function ProjectScreen({ project, x, z, y, index, id }) {
         </mesh>
         <mesh position={[0, -SCREEN_H / 2 - 0.09, -0.02]}>
           <boxGeometry args={[0.5, 0.06, 0.12]} />
-          <meshLambertMaterial color="#2e2c5c" />
+          <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
         </mesh>
       </group>
     </>
@@ -123,15 +123,15 @@ function Pedestal({ project, x, z, index }) {
     <group position={[x, y, z]}>
       <mesh position-y={0.1} receiveShadow>
         <cylinderGeometry args={[1.25, 1.4, 0.2, 6]} />
-        <meshLambertMaterial color="#8d86a3" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#8d86a3" flatShading />
       </mesh>
       <mesh position-y={0.8} castShadow>
         <cylinderGeometry args={[0.62, 0.85, 1.25, 6]} />
-        <meshLambertMaterial color="#3a3670" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#3a3670" flatShading />
       </mesh>
       <mesh position-y={1.46}>
         <cylinderGeometry args={[0.8, 0.68, 0.1, 6]} />
-        <meshLambertMaterial color={project.color} flatShading />
+        <meshStandardMaterial roughness={0.85} color={project.color} flatShading />
       </mesh>
       <mesh position-y={1.53}>
         <cylinderGeometry args={[0.3, 0.36, 0.06, 12]} />

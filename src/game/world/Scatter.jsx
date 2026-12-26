@@ -2,11 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useRapier } from '@react-three/rapier'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
-import { distToPath, distToRiver, distToZone, heightAt, mulberry32, slopeAt, smoothstep } from './heightfield'
+import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep } from './heightfield'
 import { addSeasonal, addSway } from './uniforms'
 import FallingLeaves from './FallingLeaves'
 import { buildTrees } from './trees'
-import { nearSocial } from './layout'
+import { buildPines } from './pines'
+import PineForest from './PineForest'
+import { rockGeometries, rockMaterial } from '../zones/Yard'
+import { HOUSE, nearSocial } from './layout'
+import { SEA_ROCKS } from './seaMaps'
 
 function part(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry
@@ -55,13 +59,19 @@ function placeInstances(mesh, items, hue = 0) {
 function Instances({ geometry, items, sway, flat = true, castShadow = true }) {
   const mesh = useRef()
   const material = useMemo(() => {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat })
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, flatShading: flat })
     return addSeasonal(sway ? addSway(m, sway) : m, { dry: !!sway })
   }, [flat, sway])
 
   useLayoutEffect(() => placeInstances(mesh.current, items), [items])
 
   return <instancedMesh ref={mesh} args={[geometry, material, items.length]} castShadow={castShadow} frustumCulled={false} />
+}
+
+function Rocks({ geometry, items }) {
+  const mesh = useRef()
+  useLayoutEffect(() => placeInstances(mesh.current, items), [items])
+  return <instancedMesh ref={mesh} args={[geometry, rockMaterial, items.length]} castShadow receiveShadow frustumCulled={false} />
 }
 
 // Each species has a few variants so neighbouring trees don't look cloned.
@@ -83,7 +93,7 @@ function TreeInstances({ geometry, items, species }) {
   )
 }
 
-const clear = (x, z, gap) => distToPath(x, z) > gap && distToZone(x, z) > 1.5 && distToRiver(x, z) > 1.6 && !nearSocial(x, z, 2.5)
+const clear = (x, z, gap) => distToPath(x, z) > gap && distToZone(x, z) > 1.5 && distToRiver(x, z) > 1.6 && !nearSocial(x, z, 2.5) && openGround(x, z) > gap
 
 // Static colliders are created directly: hundreds of React components would slow startup.
 function useTreeColliders(trees, rocks) {
@@ -100,36 +110,45 @@ function useTreeColliders(trees, rocks) {
 export default function Scatter({ dense }) {
   const data = useMemo(() => {
     const forest = (x) => smoothstep(-40, -95, x)
+    const fromHouse = (x, z) => Math.hypot(x - HOUSE.x, z - HOUSE.z)
+    // The cabin's woods stand in three bands, with open ground between them for the mist to lie in.
+    const band = (d, a, b) => smoothstep(a - 2.5, a + 1, d) * (1 - smoothstep(b - 1, b + 2.5, d))
+    const woods = (x, z) => {
+      const d = fromHouse(x, z) + Math.sin(Math.atan2(z - HOUSE.z, x - HOUSE.x) * 5) * 2.5
+      if (d > 104) return null
+      return Math.max(band(d, 15, 23) * 0.75, band(d, 36, 52) * 0.95, band(d, 70, 100) * 0.95)
+    }
     const pines = scatter({
-      seed: 11, tries: dense ? 7000 : 3500, spacing: 4.4,
-      accept: (x, z, h, rand) => h > 1 && h < 21 && clear(x, z, 3.4) && slopeAt(x, z) < 0.62 && rand() < 0.14 + forest(x) * 0.8,
+      seed: 11, tries: dense ? 15000 : 7000, spacing: 4.4,
+      accept: (x, z, h, rand) => h > 1 && h < 21 && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8),
     })
     const blossoms = scatter({
       seed: 23, tries: 2600, spacing: 6,
-      accept: (x, z, h, rand) => h > 1 && h < 12 && clear(x, z, 3.2) && (distToZone(x, z) < 11 || rand() < 0.04),
+      accept: (x, z, h, rand) => h > 1 && h < 12 && clear(x, z, 3.2) && fromHouse(x, z) > 24 && (distToZone(x, z) < 11 || rand() < 0.04),
     }).filter((b) => !pines.some((p) => (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < 9))
     const oaks = scatter({
       seed: 37, tries: dense ? 3000 : 1500, spacing: 8,
-      accept: (x, z, h, rand) => h > 1 && h < 13 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
+      accept: (x, z, h, rand) => h > 1 && h < 13 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
-    const palms = scatter({ seed: 31, tries: 9000, spacing: 7, accept: (x, z, h) => h > 0.18 && h < 0.85 && clear(x, z, 3) })
-    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && clear(x, z, 3) })
+    const palms = scatter({ seed: 31, tries: 9000, spacing: 7, accept: (x, z, h) => h > 0.18 && h < 0.85 && fromHouse(x, z) > 90 && clear(x, z, 3) })
+    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) })
     const tufts = scatter({
       seed: 59, tries: dense ? 16000 : 7000, spacing: 1.5,
-      accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && !nearSocial(x, z, 0.5),
+      accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && slopeAt(x, z) < 0.7 && !nearSocial(x, z, 0.5) && openGround(x, z) > 0.3,
     })
     return { pines, oaks, blossoms, palms, rocks, tufts }
   }, [dense])
 
   const trees = useMemo(() => [...data.pines, ...data.oaks, ...data.blossoms, ...data.palms], [data])
-  useTreeColliders(trees, data.rocks)
+  const stones = useMemo(() => [...data.rocks, ...SEA_ROCKS], [data])
+  useTreeColliders(trees, stones)
+  if (import.meta.env.DEV) window.__scatter = data // for checking placement
 
-  const kit = useMemo(() => buildTrees(dense), [dense])
+  const kit = useMemo(() => {
+    const trees = buildTrees(dense)
+    return { ...trees, pine: { ...trees.pine, levels: buildPines(dense) } }
+  }, [dense])
   const geo = useMemo(() => ({
-    rock: mergeGeometries([
-      part(new THREE.DodecahedronGeometry(0.8, 0), '#9a95a8', { scale: [1, 0.72, 0.85], at: [0, 0.3, 0] }),
-      part(new THREE.DodecahedronGeometry(0.42, 0), '#aca7b8', { at: [0.7, 0.14, 0.25] }),
-    ]),
     tuft: mergeGeometries([
       ...Array.from({ length: 9 }, (_, i) => {
         const a = i * 2.4
@@ -143,12 +162,12 @@ export default function Scatter({ dense }) {
 
   return (
     <>
-      <Forest species={kit.pine} items={data.pines} />
+      <PineForest kit={kit.pine} items={data.pines} dense={dense} />
       <Forest species={kit.oak} items={data.oaks} />
       <Forest species={kit.blossom} items={data.blossoms} />
       <Forest species={kit.palm} items={data.palms} />
       <FallingLeaves blossoms={data.blossoms} oaks={data.oaks} dense={dense} />
-      <Instances geometry={geo.rock} items={data.rocks} />
+      {rockGeometries.map((geometry, i) => <Rocks key={i} geometry={geometry} items={stones.filter((r, k) => (r.shape ?? k % 3) === i)} />)}
       <Instances geometry={geo.tuft} items={data.tufts} sway={0.42} castShadow={false} />
     </>
   )

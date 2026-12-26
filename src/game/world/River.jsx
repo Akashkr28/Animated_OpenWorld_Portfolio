@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import SharedShader from './SharedShader'
 import { RIVER, WATERFALL } from './layout'
 import { SKY_GLSL, world } from './uniforms'
+import { decksGLSL } from '../zones/bridges/frame'
+import { LAMPS_GLSL, seaUniforms } from './seaMaps'
 
 const vertexShader = /* glsl */ `
   attribute float aSteep, aFlow;
@@ -31,11 +33,15 @@ const fragmentShader = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
 
+  ${decksGLSL(['river'])}
+  ${LAMPS_GLSL}
+
   void main() {
     float across = vRiver.x * 2.0 - 1.0;
-    // Water runs fastest in mid-channel and lags at the banks.
-    float speed = (1.0 + vSteep * 5.0) * (1.0 - across * across * 0.55) * (1.0 + uRain * 0.5);
-    vec2 flow = vec2(vRiver.x * 7.0, vRiver.y * 0.75 - uTime * speed * 1.5);
+    // aFlow is how many seconds the water takes to get here, so the whole pattern moves at one rate
+    // and stretches where the river runs fast. Giving each part its own speed instead would shear the
+    // pattern further apart the longer the game runs, until it looks like wood grain.
+    vec2 flow = vec2(vRiver.x * 7.0, (vRiver.y - uTime) * 1.5);
     float a = noise(flow * vec2(1.2, 0.5));
     float b = noise(flow * vec2(2.8, 0.9) + a * 1.2);
     float c = noise(flow * vec2(6.5, 1.7) + b * 0.9);
@@ -50,16 +56,25 @@ const fragmentShader = /* glsl */ `
     float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(view, n), 0.0), 5.0);
     vec3 refl = reflect(-view, n);
     refl.y = abs(refl.y);
+    float froth = 0.0, timber = 0.0;
+    decks(vWorld, refl, uTime, froth, timber);
     vec3 col = mix(body, skyGradient(refl), fresnel * 0.85);
+    col = mix(col, mix(vec3(0.045), vec3(0.006, 0.011, 0.026), uNight) + body * mix(0.25, 0.08, uNight), timber * max(fresnel, mix(0.45, 0.75, uNight)));
     col += uSunColor * pow(max(dot(refl, uSunDir), 0.0), 180.0) * 2.2 * smoothstep(-0.03, 0.05, uSunDir.y) * (1.0 - uCloud);
+
+    col += lampShine(vWorld, reflect(-view, normalize(vec3(n.x * 0.5, n.y, n.z * 0.5))), smoothstep(0.45, 0.75, b * 0.6 + c * 0.4)) * mix(1.0, 0.25, timber);
 
     // White water on the falls and rapids, plus thin foam lines along the banks.
     float churn = smoothstep(0.03, 0.5, vSteep);
     float white = churn * smoothstep(0.15, 0.62, b * 0.6 + c * 0.5 + churn * 0.25);
     white += smoothstep(0.78, 1.0, abs(across)) * smoothstep(0.45, 0.7, c);
     white += smoothstep(0.74, 0.92, c * 0.6 + b * 0.5) * 0.32;
-    col = mix(col, vec3(0.93, 0.97, 1.0) * (0.3 + 0.7 * daylight), clamp(white, 0.0, 1.0));
+    // Strands of falling water, some thin enough to see the rock through, never one flat white.
+    float strand = noise(vec2(vRiver.x * 34.0 + a * 0.8, flow.y * 1.3)) * 0.55 + noise(vec2(vRiver.x * 12.0 + 7.0, flow.y * 2.6)) * 0.45;
+    vec3 foam = mix(vec3(0.42, 0.6, 0.7), vec3(0.86, 0.92, 0.96), mix(1.0, smoothstep(0.25, 0.75, strand), churn));
+    col = mix(col, foam * (0.13 + 0.68 * daylight), clamp(white, 0.0, 1.0) * mix(1.0, 0.7 + strand * 0.3, churn));
 
+    col = mix(col, vec3(0.9, 0.95, 0.97) * (0.25 + 0.7 * daylight), clamp(froth, 0.0, 1.0) * 0.8);
     col = mix(col, uHorizon, smoothstep(uFogNear, uFogFar, dist));
     float edge = smoothstep(1.0, 0.8, abs(across));
     gl_FragColor = vec4(col, edge * mix(0.9, 1.0, clamp(white + churn, 0.0, 1.0)));
@@ -74,8 +89,8 @@ function ribbon() {
   RIVER.forEach((p, i) => {
     const prev = RIVER[Math.max(i - 1, 0)], next = RIVER[Math.min(i + 1, RIVER.length - 1)]
     const dx = next.x - prev.x, dz = next.z - prev.z, flat = Math.hypot(dx, dz) || 1
-    if (i > 0) travelled += Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z)
     const drop = Math.abs(next.y - prev.y) / (flat + Math.abs(next.y - prev.y))
+    if (i > 0) travelled += Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) / (2 * (1 + drop * 4))
     for (let k = 0; k <= CROSS; k++) {
       const u = k / CROSS, s = (u - 0.5) * 2 * p.w
       positions.push(p.x - (dz / flat) * s, p.y, p.z + (dx / flat) * s)
@@ -108,7 +123,7 @@ const mistVertex = /* glsl */ `
     vLife = life;
     vec3 p = position + vec3((aSeed.x - 0.5) * 8.0 * (0.4 + life), life * 8.0, (aSeed.y - 0.5) * 8.0 * (0.4 + life));
     vec4 mv = viewMatrix * vec4(p, 1.0);
-    gl_PointSize = (420.0 + 900.0 * life) / max(-mv.z, 1.0);
+    gl_PointSize = (900.0 + 1700.0 * life) / max(-mv.z, 1.0);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -118,7 +133,7 @@ const mistFragment = /* glsl */ `
   varying float vLife;
   void main() {
     float r = length(gl_PointCoord - 0.5) * 2.0;
-    float a = smoothstep(1.0, 0.1, r) * sin(vLife * 3.14159) * 0.3;
+    float a = pow(max(1.0 - r, 0.0), 1.8) * sin(vLife * 3.14159) * 0.26;
     gl_FragColor = vec4(mix(vec3(1.0), uHorizon, 0.35) * (1.0 - uNight * 0.7), a);
     #include <colorspace_fragment>
   }
@@ -149,7 +164,7 @@ export default function River() {
   const geometry = useMemo(ribbon, [])
   const uniforms = useMemo(() => {
     const { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uFogNear, uFogFar } = world
-    return { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uFogNear, uFogFar }
+    return { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uFogNear, uFogFar, uLamps: seaUniforms.uLamps }
   }, [])
   return (
     <>

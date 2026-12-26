@@ -1,4 +1,4 @@
-import { ISLET, LANDMARKS, landmark, MOUNTAIN, PATHS, RIVER, TOWER, WATERFALL, ZONES } from './layout'
+import { ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, TOWER, WATERFALL, ZONES } from './layout'
 
 export const SPAN = 480
 export const SEG = 256
@@ -117,6 +117,16 @@ for (let pass = 0; pass < 3; pass++) {
   }
 }
 
+// The falls drop further between two grid points than the ground can follow, so rock used to jab out
+// through the water. Every point the water passes over is set back below the lowest water near it.
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const x = i * CELL - SPAN / 2, z = j * CELL - SPAN / 2
+  if (Math.hypot(x - WATERFALL.x, z - WATERFALL.z) > 16) continue
+  let lowest = Infinity
+  for (const p of RIVER) if (Math.hypot(p.x - x, p.z - z) < p.w + CELL * 0.75) lowest = Math.min(lowest, p.y)
+  heights[j * N + i] = Math.min(heights[j * N + i], lowest - 0.45)
+}
+
 // Must match the triangulated terrain closely, so it interpolates the same grid.
 export function heightAt(x, z) {
   const gx = Math.min(SEG - 0.001, Math.max(0, (x + SPAN / 2) / CELL))
@@ -167,7 +177,53 @@ export const WALKWAYS = [
 ]
 
 // The pier's position depends on where the shore falls, so its landmark follows.
-Object.assign(landmark('pier'), { x: pierStart.x, z: pierStart.z + 27 })
+Object.assign(landmark('pier'), { x: pierStart.x, z: pierStart.z + 27, arrival: [pierStart.x, pierStart.z - 5] })
+
+// Decks sit just clear of the highest ground under their ends, right across their width.
+for (const w of WALKWAYS.filter((w) => w.id !== 'pier')) {
+  const dx = w.b.x - w.a.x, dz = w.b.z - w.a.z, l = Math.hypot(dx, dz)
+  const highest = (p, along) => Math.max(...[-1, -0.5, 0, 0.5, 1].flatMap((s) => [0, 0.25].map((f) => heightAt(p.x + (dx * f * along - dz * s * w.width) / l, p.z + (dz * f * along + dx * s * w.width) / l))))
+  w.ya = highest(w.a, 1) + 0.08
+  w.yb = highest(w.b, -1) + 0.08
+}
+
+// Where a point falls along the nearest bridge or pier, and how far outside its deck it is.
+export function nearWalkway(x, z) {
+  let best = { gap: Infinity }
+  for (const walkway of WALKWAYS) {
+    const { a, b, width } = walkway, dx = b.x - a.x, dz = b.z - a.z
+    const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)))
+    const gap = Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - width
+    if (gap < best.gap) best = { walkway, t, gap }
+  }
+  return best
+}
+
+// Trail lamps, each with something to stand on. Beside a bridge or pier they're fixed to the outside
+// of its deck, with a post down to the ground or seabed. Anywhere else in water they're left out.
+export const TRAIL_LAMPS = LANTERNS.flatMap(([x, z]) => {
+  const { walkway: w, t, gap } = nearWalkway(x, z), ground = heightAt(x, z)
+  if (gap < 1.6 && t > 0 && t < 1) {
+    const dx = w.b.x - w.a.x, dz = w.b.z - w.a.z, l = Math.hypot(dx, dz)
+    const side = Math.sign((x - w.a.x) * dz - (z - w.a.z) * dx) || 1, out = (w.width + 0.14) * side
+    const px = w.a.x + dx * t + (dz / l) * out, pz = w.a.z + dz * t - (dx / l) * out
+    const deck = w.ya + (w.yb - w.ya) * t + w.arch * Math.sin(Math.PI * t)
+    return [{ x: px, z: pz, foot: Math.min(deck, heightAt(px, pz)) - 0.2, top: deck + 1.9 }]
+  }
+  return ground > waterLevelAt(x, z) + 0.2 ? [{ x, z, foot: ground - 0.2, top: ground + 1.9 }] : []
+})
+
+// Things already standing on the island that nothing else may grow through, as [x, z, radius].
+const STANDING = [
+  ...TRAIL_LAMPS.map((l) => [l.x, l.z, 0.2]),
+  ...[['summit', 3], ['windmill', 6], ['isle', 3], ['cove', 6]].map(([id, r]) => [landmark(id).x, landmark(id).z, r]),
+]
+// How much open ground there is round a point before it meets a bridge, a pier, a lamp or a landmark.
+export function openGround(x, z) {
+  let gap = nearWalkway(x, z).gap
+  for (const [a, b, r] of STANDING) gap = Math.min(gap, Math.hypot(a - x, b - z) - r)
+  return gap
+}
 
 function onWalkway(x, z) {
   return WALKWAYS.some(({ a, b, width }) => {

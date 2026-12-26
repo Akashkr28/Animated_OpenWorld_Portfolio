@@ -33,7 +33,7 @@ export default function WorldMap() {
         ))}
         <Pin x={SOCIAL.x} z={SOCIAL.z} label="Find me online" color="#4aa3ff" square onClick={() => travel([SOCIAL.x - 7.5, SOCIAL.z], SOCIAL)} />
         {found.map((l) => (
-          <Pin key={l.id} x={l.x} z={l.z} label={discoveries[l.id].title} color="#ffc27a" square onClick={() => travel([l.x + 3, l.z + 5], l)} />
+          <Pin key={l.id} x={l.x} z={l.z} label={discoveries[l.id].title} color="#ffc27a" square onClick={() => travel(l.arrival ?? [l.x + 3, l.z + 5], l)} />
         ))}
         <span
           aria-hidden="true"

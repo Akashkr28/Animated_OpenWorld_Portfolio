@@ -26,28 +26,28 @@ function Mailbox() {
     <group position={[MAILBOX.x, y, MAILBOX.z]} rotation-y={Math.PI * 0.85}>
       <mesh position-y={0.6} castShadow>
         <boxGeometry args={[0.16, 1.2, 0.16]} />
-        <meshLambertMaterial color="#6b4632" />
+        <meshStandardMaterial roughness={0.85} color="#6b4632" />
       </mesh>
       <mesh position-y={1.32} castShadow>
         <boxGeometry args={[0.62, 0.42, 0.95]} />
-        <meshLambertMaterial color="#2fb7a8" />
+        <meshStandardMaterial roughness={0.85} color="#2fb7a8" />
       </mesh>
       <mesh position-y={1.53} rotation-x={Math.PI / 2}>
         <cylinderGeometry args={[0.31, 0.31, 0.95, 8, 1, false, 0, Math.PI]} />
-        <meshLambertMaterial color="#2fb7a8" flatShading side={THREE.DoubleSide} />
+        <meshStandardMaterial roughness={0.85} color="#2fb7a8" flatShading side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 1.38, 0.485]}>
         <boxGeometry args={[0.5, 0.42, 0.03]} />
-        <meshLambertMaterial color="#1f8a80" />
+        <meshStandardMaterial roughness={0.85} color="#1f8a80" />
       </mesh>
       <group ref={flag} position={[0.36, 1.3, 0.1]}>
         <mesh position-y={0.25}>
           <boxGeometry args={[0.04, 0.5, 0.04]} />
-          <meshLambertMaterial color="#ff7a59" />
+          <meshStandardMaterial roughness={0.85} color="#ff7a59" />
         </mesh>
         <mesh position={[0, 0.43, 0.13]}>
           <boxGeometry args={[0.04, 0.2, 0.26]} />
-          <meshLambertMaterial color="#ff7a59" />
+          <meshStandardMaterial roughness={0.85} color="#ff7a59" />
         </mesh>
       </group>
     </group>
@@ -77,24 +77,24 @@ export default function ContactTower() {
         {STRIPES.map(([color, bottom, topR], i) => (
           <mesh key={i} position-y={SEGMENT * i + SEGMENT / 2} castShadow>
             <cylinderGeometry args={[topR, bottom, SEGMENT, 10]} />
-            <meshLambertMaterial color={color} flatShading />
+            <meshStandardMaterial roughness={0.85} color={color} flatShading />
           </mesh>
         ))}
         <mesh position={[0, 1.2, 3.02]} rotation-x={-0.1}>
           <boxGeometry args={[1.3, 2.4, 0.2]} />
-          <meshLambertMaterial color="#2e2c5c" />
+          <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
         </mesh>
         <mesh position-y={top + 0.15}>
           <cylinderGeometry args={[2.4, 2.2, 0.3, 10]} />
-          <meshLambertMaterial color="#2e2c5c" flatShading />
+          <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
         </mesh>
         <mesh position-y={top + 1.2}>
           <cylinderGeometry args={[1.25, 1.25, 1.8, 8]} />
-          <primitive object={bulb('#ffe6a8')} attach="material" />
+          <primitive object={bulb('#ffd07a')} attach="material" />
         </mesh>
         <mesh position-y={top + 2.8} castShadow>
           <coneGeometry args={[1.8, 1.5, 8]} />
-          <meshLambertMaterial color="#ff7a59" flatShading />
+          <meshStandardMaterial roughness={0.85} color="#ff7a59" flatShading />
         </mesh>
         <group ref={beam} position-y={top + 1.2}>
           {[0, Math.PI].map((a) => (

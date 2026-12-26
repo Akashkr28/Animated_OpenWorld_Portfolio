@@ -1,0 +1,92 @@
+# Akash's Island
+
+An interactive 3D portfolio. Setup, structure and features are in `README.md`.
+
+## Prop standard
+
+The finished cabin (`src/game/zones/cabin/`) is the quality bar. Every prop must look like it was
+built by the same hands: signs, lamps, bridges, tents, towers, benches, boats, all of it. Put a new
+or changed prop next to the cabin before calling it done.
+
+Every prop has:
+
+1. **Real thickness.** Boards, cloth, roofs and panels are solid, with visible edges. No single-sided
+   planes standing in for objects.
+2. **Bevelled edges.** Nothing ends in a razor-sharp corner. Vary sizes, tilts and gaps slightly, so
+   parts look made and not stamped.
+3. **PBR textures** at a believable scale: colour, normal, roughness and AO. Grain runs along each
+   board. Edges are worn, and wood near the ground is darker and damp.
+4. **Snow on upward faces** in winter, with real depth, crumbly edges and sparkle. None underneath or
+   on steep sides. It melts away in the other seasons.
+5. **Icicles where they make sense:** eaves, ledges and rails that snow melts off. Not on thin poles,
+   anything hot, or anything without snow above it.
+6. **Contact shadows.** It darkens where parts meet and where it meets the ground, casts a shadow and
+   receives them.
+7. **A base that sinks into the ground.** Posts and stones carry on below the surface, following the
+   slope. Snow or soil gathers round the foot. Nothing rests on top or floats.
+
+**No raw cones, boxes or pyramids.** A bare `<boxGeometry>`, `<coneGeometry>`, `<cylinderGeometry>`
+or polyhedron is never a finished prop. Exceptions: physics colliders, light beams, sky, particles,
+interface markers, and the farthest level of detail.
+
+## Reuse the cabin's materials
+
+Don't create a new material or download a texture when one of these fits.
+
+| Need | Use |
+|---|---|
+| Bevelled, textured parts | `Mesher` and `chamfered` in `cabin/Mesher.js`. Set its `surfaceOf` to the one in `cabin/cabin.js`, and add new colours to `SURFACES` there. |
+| Wood, painted wood, shingles, stone, brick, iron, brass | `timber` in `cabin/materials.js`, with `WOOD`, `SHAKE`, `STONE`, `METAL` or `BARK` from `world/textures.js` |
+| Round timber, rope, logs, turned pots | `rod`, `rope`, `log` and `lathe` in `zones/shapes.js`, with a `mesher` that knows the shared colours |
+| Boulders | `rockGeometries` and `rockMaterial` in `zones/Yard.jsx` |
+| Snow | `snow` in `cabin/materials.js`, shaped with `buildCap` for flat tops or `drape` for curved ones, in `cabin/snow.js` |
+| Cloth | `canvas` in `camp/canvas.js`, with two-sided sheets from `Cloth` in `camp/camp.js` |
+| Icicles | `hangIcicles` with `straightEdge` in `cabin/snow.js`, wearing `ice` from `cabin/materials.js` |
+| Window glass | `glass` in `cabin/materials.js` |
+| Lamps and flames | `bulb` or `shaped` in `world/glow.js` |
+
+`zones/camp/` and `zones/bridges/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+
+Good to know:
+
+- `timber` and `snow` measure height from the ground, and the snow on it, right below each point. Damp
+  wood and contact shade work anywhere on the island with nothing to set.
+- Light from a fire or lamp away from the cabin goes in the shaders of what it falls on. `campLight` in
+  `world/campfire.js` shows how: snow, ground, rocks, props and the robot all call it.
+- `timber` soaks itself dark near sea level when it stands in the sea. Use `afloat` for anything that
+  rides on the water. `waveHeight` in `world/waves.js` gives the height of the waves you can see.
+- Foam and reflections of timber over water are worked out in the water's shader, from
+  `bridges/frame.js`. A new bridge or pier in `WALKWAYS` gets both once its id is in `decksGLSL`.
+- Don't name two files alike apart from capitals (`Boat.jsx`, `boat.js`). Macs can't tell them apart.
+- `ice` and `glass` must go on layer `NOT_REFLECTED` (`world/mirror.js`). They read the picture of the
+  surroundings, so being in it too makes the browser report a feedback loop.
+- Metal only shines at high quality. Phones have no sky for it to reflect, so there it looks painted.
+
+- The sea takes its waves, wash and wet sand from `world/waves.js`, so change them there and the boat follows.
+  Foam follows the real outline of the boulders in `SEA_ROCKS` (`world/seaMaps.js`). Lamps near water shine in
+  it by being in `LAMPS` there.
+- A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.
+
+New textures must be CC0 (Poly Haven or ambientCG), packed with `scripts/build-textures.py` and
+listed in `public/textures/SOURCES.md`.
+
+## Placing props
+
+- Check `openGround`, `nearWalkway`, `slopeAt` and `waterLevelAt` in `world/heightfield.js`.
+- Get ground height from `heightAt`. Add `coverDepth` from `world/snowCover.js` for anything that
+  should ride on the snow.
+- Keep positions, sizes, colliders and interactions as they are unless asked to change them.
+
+## Lighting and speed
+
+- Add no real-time lights. The three we have (sun or moon, sky, robot) are the limit. Fake the rest.
+- Keep unlit colours at or below 1, or they blow out to pure white.
+- Merge a prop into one mesh per material. Instance anything that repeats.
+- Compare frame time before and after, and report it.
+
+## Before calling a prop done
+
+- Look at it close up and from normal play distance, in winter and summer, by day and by night.
+- Check that low quality still works.
+- Walk into it and use it, to confirm collisions and interactions still work.
+- Send before and after screenshots from the same camera.

@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { mulberry32 } from './heightfield'
 import { addTreeSway, SEASON_GLSL, world } from './uniforms'
+import { snowMap } from './textures'
 
 // One painted atlas supplies every tree, so realistic foliage costs no image downloads.
 const TILE = 512
 const COLS = 3, ROWS = 2
-const NEEDLES = 0, LEAVES = 1, BLOSSOM = 2, FROND = 3, BARK = 4
+export const NEEDLES = 0, BARK = 4
+const LEAVES = 1, BLOSSOM = 2, FROND = 3
 
 function paintNeedles(ctx, rand) {
   const greens = ['#1d4a2d', '#27593a', '#2f6b3f', '#3a7d48', '#4b8f50']
@@ -90,7 +92,9 @@ function paintFrond(ctx, rand) {
   ctx.lineCap = 'round'
   for (let i = 0; i < 62; i++) {
     const t = i / 62, y = TILE * 0.97 - t * TILE * 0.92
-    const length = TILE * 0.46 * Math.sin(Math.min(1, t * 1.15 + 0.14) * Math.PI) ** 0.7
+    // Leaflets all the way to the tip. (This once went negative near the end, whose root isn't a
+    // number, so the last quarter of every frond was a bare stem.)
+    const length = TILE * 0.45 * Math.max(0, Math.sin((0.14 + t * 0.84) * Math.PI)) ** 0.7
     for (const side of [-1, 1]) {
       ctx.strokeStyle = greens[Math.floor(rand() * greens.length)]
       ctx.lineWidth = 5 + rand() * 2.5
@@ -102,7 +106,7 @@ function paintFrond(ctx, rand) {
   }
   ctx.strokeStyle = '#7e8b40'
   ctx.lineWidth = 6
-  ctx.beginPath(); ctx.moveTo(mid, TILE); ctx.lineTo(mid, TILE * 0.03); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(mid, TILE); ctx.lineTo(mid, TILE * 0.07); ctx.stroke()
 }
 
 function paintBark(ctx, rand) {
@@ -159,6 +163,12 @@ function buildAtlas() {
       }
     }
   }
+  // A clear margin round each tile, or its neighbour's edge bleeds in as stray lines at a distance.
+  const MARGIN = 12
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const tx = x % TILE, ty = y % TILE, tile = Math.floor(y / TILE) * COLS + Math.floor(x / TILE)
+    if (tile !== BARK && Math.min(tx, ty, TILE - 1 - tx, TILE - 1 - ty) < MARGIN) data[(y * width + x) * 4 + 3] = 0
+  }
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.generateMipmaps = true
@@ -169,10 +179,10 @@ function buildAtlas() {
   return texture
 }
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z)
-const UP = V(0, 1, 0)
+export const V = (x, y, z) => new THREE.Vector3(x, y, z)
+export const UP = V(0, 1, 0)
 
-class TreeMesh {
+export class TreeMesh {
   positions = []; normals = []; colors = []; uvs = []; wind = []; indices = []
 
   vertex(p, n, c, tile, s, t, flex = 0, beat = -0.001) {
@@ -240,38 +250,8 @@ class TreeMesh {
   }
 }
 
-const shade = (value) => new THREE.Color(value, value, value)
-const tint = (hex, value = 1) => new THREE.Color(hex).multiplyScalar(value)
-
-function pine(rand, dense) {
-  const m = new TreeMesh()
-  const height = 9 + rand() * 2
-  const lean = V((rand() - 0.5) * 0.5, 0, (rand() - 0.5) * 0.5)
-  const trunk = Array.from({ length: 6 }, (_, i) => V(0, (i / 5) * height, 0).addScaledVector(lean, (i / 5) ** 2))
-  m.tube(trunk, [0.3, 0.24, 0.18, 0.12, 0.07, 0.015], tint('#a8805f', 1.25))
-
-  const levels = dense ? 10 : 7, perLevel = dense ? 5 : 4
-  const center = V(0, height * 0.42, 0)
-  for (let l = 0; l < levels; l++) {
-    const t = l / (levels - 1)
-    const y = 2.3 + t * (height - 2.5)
-    const length = 0.75 + (1 - t) ** 0.8 * 3
-    const axis = V(0, y, 0).addScaledVector(lean, (y / height) ** 2)
-    for (let b = 0; b < perLevel; b++) {
-      const angle = (b / perLevel) * Math.PI * 2 + l * 1.3 + rand() * 0.5
-      const out = V(Math.cos(angle), 0.22 * t - 0.2 * (1 - t) + (rand() - 0.5) * 0.14, Math.sin(angle)).normalize()
-      const flat = V(-Math.sin(angle), 0, Math.cos(angle))
-      const lit = 0.72 + t * 0.34
-      for (const roll of dense ? [-0.55, 0.55] : [0.3]) {
-        const side = flat.clone().multiplyScalar(Math.cos(roll)).addScaledVector(UP, Math.sin(roll))
-        m.card(axis, out, side, length, length * 0.92, NEEDLES, {
-          droop: 0.13 * (1 - t) + 0.03, segments: 2, center, near: shade(lit * 0.55), far: shade(lit * 1.14),
-        })
-      }
-    }
-  }
-  return m.geometry()
-}
+export const shade = (value) => new THREE.Color(value, value, value)
+export const tint = (hex, value = 1) => new THREE.Color(hex).multiplyScalar(value)
 
 // A forked, slightly crooked branching structure. Returns the twig ends to hang foliage on.
 function branches(m, rand, start, dir, length, radius, depth, color, ends) {
@@ -296,7 +276,7 @@ function crown(m, rand, ends, tile, cardSize, perEnd, center, low, high) {
       const dir = V(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize()
       const side = dir.clone().cross(V(rand() - 0.5, rand() - 0.5, rand() - 0.5)).normalize()
       const size = cardSize * (0.8 + rand() * 0.45)
-      const at = end.clone().add(V(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(cardSize * 1.05))
+      const at = end.clone().add(V(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(cardSize * 0.5)) // always overlapping its twig
       const height = (at.y - bottom) / (top - bottom + 0.01)
       // Light barely reaches the middle of a crown, which gives it depth.
       const depth = 0.6 + Math.min(1, at.distanceTo(center) / reach) ** 2 * 0.5
@@ -348,9 +328,26 @@ function palm(rand, dense) {
   return m.geometry()
 }
 
-// `kind` is 'evergreen', 'leafy' (turns in autumn and thins in winter) or 'blossom'.
+// Pine parts carry a coat: 0 the shaded underside, 1 needles, 2 lying snow, 3 anything solid. Snow
+// pads sink back into the bough when it isn't winter.
+const COAT_VERTEX = ['#include <begin_vertex>', '#include <begin_vertex>\ntransformed -= aDrop * (1.0 - uSnow);\nvCoat = aCoat;']
+const withCoat = (shader) => {
+  shader.uniforms.uSnow = world.uSnow
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aCoat;\nattribute vec3 aDrop;\nuniform float uSnow;\nvarying float vCoat;')
+    .replace(...COAT_VERTEX)
+}
+
+// Passes on each leaf cluster's own number, 0 to 1, so clusters can fall one by one.
+const withBeat = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying float vBeat;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBeat = aWind.y;')
+}
+
+// `kind` is 'pine', 'evergreen', 'leafy' (turns in autumn and thins in winter) or 'blossom'.
 function foliageMaterial(map, sway, kind) {
-  const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 })
   addTreeSway(material, sway)
   const bend = material.onBeforeCompile
   material.customProgramCacheKey = () => `foliage-${sway}-${kind}`
@@ -360,30 +357,40 @@ function foliageMaterial(map, sway, kind) {
       uFocus: world.uFocus, uSunDir: world.uSunDir, uSunColor: world.uSunColor, uNight: world.uNight, uCloud: world.uCloud,
       uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow,
     })
+    shader.uniforms.uSnowMap = snowMap.uSnowMap
+    if (kind === 'pine') withCoat(shader)
+    else withBeat(shader)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${SEASON_GLSL}
         uniform float uFocus, uNight, uCloud;
         uniform vec3 uSunDir, uSunColor;
-        varying float vLeaf;`)
+        varying float vLeaf;
+        uniform sampler2D uSnowMap;
+        ${kind === 'pine' ? 'varying float vCoat;' : 'varying float vBeat;'}`)
       // Dissolves anything between the camera and the character, so the woods stay playable.
       .replace('#include <map_fragment>', `
         vec3 viewPos = -vViewPosition;
         float nearer = 1.0 - smoothstep(uFocus - 1.2, uFocus + 0.4, -viewPos.z);
         float corridor = 1.0 - smoothstep(1.3, 3.4, length(viewPos.xy));
         float hide = max(nearer * corridor, 1.0 - smoothstep(1.2, 3.2, -viewPos.z));
-        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (hide > dither) discard;
+        // It goes a leaf-sized patch at a time. Fading by pixel showed up as a grid of dots.
+        vec3 clearAt = seasonWorldPos(-vViewPosition);
+        float patch_ = texture2D(uSnowMap, (clearAt.xz + clearAt.yy * vec2(0.8, 0.6)) / 2.1).b * 0.7 + texture2D(uSnowMap, (clearAt.zy + clearAt.xx * 0.7) / 0.9).b * 0.3;
+        // Trunks and branches cut away along one clean line. Torn patches of bark look broken.
+        if (vLeaf < 0.5 ? hide > 0.5 : hide > clamp((patch_ - 0.12) * 1.45, 0.02, 0.98)) discard;
+        ${kind === 'leafy' || kind === 'blossom' ? `// Leaves fall whole clusters at a time. Thinning each one left scraps hanging in the air.
+        if (vLeaf > 0.5 && vBeat < uSnow * 1.02) discard;` : ''}
         #include <map_fragment>
         vec3 seasonAt = seasonWorldPos(-vViewPosition);
         ${kind === 'blossom' ? `
         // Blossom is pink only in spring. The rest of the year these are ordinary leafy trees.
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         diffuseColor.rgb = mix(vec3(0.24, 0.5, 0.2) * (0.5 + l * 1.3), diffuseColor.rgb, uSpring) ;` : ''}
-        ${kind !== 'evergreen' ? `
+        ${kind === 'pine' ? 'if (vCoat > 1.5 && vCoat < 2.5 && uSnow < 0.12) discard;\n        if (vCoat > 1.5) diffuseColor = vec4(vColor.rgb, 1.0);' : ''}
+        ${kind === 'leafy' || kind === 'blossom' ? `
         diffuseColor.rgb = autumnLeaves(diffuseColor.rgb, seasonAt, uAutumn * vLeaf);
-        // Bare branches in winter: the crowns thin out to a few clinging leaves.
-        diffuseColor.a *= 1.0 - uSnow * 0.62 * vLeaf;` : ''}`)
+` : ''}`)
       // Both faces of a card share one normal; flipping it per face makes crowns flicker.
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       // Mipmaps thin out alpha, so distant trees would go bald without this boost.
@@ -392,7 +399,15 @@ function foliageMaterial(map, sway, kind) {
         diffuseColor.a *= 1.0 + max(log2(max(texels, 1.0)), 0.0) * 0.32;
         #include <alphatest_fragment>`)
       // Snow settles on the tops of branches and crowns.
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', kind === 'pine' ? `#include <normal_fragment_maps>
+        vec3 snowTex = texture2D(uSnowMap, (seasonAt.xz + seasonAt.yy * 0.6) / 1.6).rgb;
+        vec3 pineUp = seasonWorldNormal(normal);
+        // Heavy pads on the boughs, a broken dusting on the needles round them, nothing beneath.
+        float settle = vCoat > 2.5 ? smoothstep(0.35, 0.62, pineUp.y + (snowTex.b - 0.4) * 0.7) : vCoat > 1.5 ? 1.0
+          : vCoat > 0.5 ? smoothstep(0.55, 0.95, pineUp.y * 0.8 + (snowTex.b - 0.42) * 1.1) * 0.8 : 0.0;
+        settle *= uSnow;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.82, 0.92) * (0.72 + snowTex.b * 0.5), settle);
+        if (vCoat > 1.5) normal = normalize(normal + (viewMatrix * vec4(snowTex.r - 0.5, 0.0, snowTex.g - 0.5, 0.0)).xyz * 0.7 * settle);` : `#include <normal_fragment_maps>
         diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.85);`)
       // Sunlight glows through leaves when you look towards it.
       .replace('#include <opaque_fragment>', `
@@ -405,9 +420,27 @@ function foliageMaterial(map, sway, kind) {
   return material
 }
 
-function depthMaterial(map, sway) {
+function depthMaterial(map, sway, kind) {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide })
-  return addTreeSway(material, sway)
+  addTreeSway(material, sway)
+  if (kind === 'pine') {
+    const bend = material.onBeforeCompile
+    material.customProgramCacheKey = () => `pine-depth-${sway}`
+    material.onBeforeCompile = (shader, renderer) => { bend(shader, renderer); withCoat(shader) }
+  } else if (kind !== 'evergreen') {
+    // Fallen leaves cast no shadow either.
+    const bend = material.onBeforeCompile
+    material.customProgramCacheKey = () => `leaf-depth-${sway}`
+    material.onBeforeCompile = (shader, renderer) => {
+      bend(shader, renderer)
+      withBeat(shader)
+      shader.uniforms.uSnow = world.uSnow
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vBeat, vLeaf;\nuniform float uSnow;')
+        .replace('#include <map_fragment>', 'if (vLeaf > 0.5 && vBeat < uSnow * 1.02) discard;\n#include <map_fragment>')
+    }
+  }
+  return material
 }
 
 export function buildTrees(dense) {
@@ -416,10 +449,11 @@ export function buildTrees(dense) {
   const species = (make, sway, kind) => ({
     variants: [make(rand, dense), make(rand, dense), make(rand, dense)],
     material: foliageMaterial(atlas, sway, kind),
-    depth: depthMaterial(atlas, sway),
+    depth: depthMaterial(atlas, sway, kind),
   })
   return {
-    pine: species(pine, 0.0016, 'evergreen'), oak: species(oak, 0.0018, 'leafy'),
+    pine: { material: foliageMaterial(atlas, 0.0014, 'pine'), depth: depthMaterial(atlas, 0.0014, 'pine') },
+    oak: species(oak, 0.0018, 'leafy'),
     blossom: species(blossom, 0.003, 'blossom'), palm: species(palm, 0.0024, 'evergreen'),
   }
 }

@@ -6,6 +6,7 @@ import { camera as cameraState, player } from './playerState'
 import { arrival } from '../Arrival'
 import { heightAt } from '../world/heightfield'
 import { HOUSE } from '../world/layout'
+import { coverDepth } from '../world/snowCover'
 import { world as shared } from '../world/uniforms'
 import { useGameStore } from '../../store/useGameStore'
 import { prefersReducedMotion } from '../../lib/device'
@@ -98,7 +99,7 @@ export default function FollowCamera() {
     const follow = reduced.current ? 1 : 1 - Math.exp(-7 * dt)
     focus.current.x += (x - focus.current.x) * follow
     focus.current.z += (z - focus.current.z) * follow
-    focus.current.y += (y + HEAD - focus.current.y) * (reduced.current ? 1 : 1 - Math.exp(-4.5 * dt))
+    focus.current.y += (y + player.raise * 0.8 + HEAD - focus.current.y) * (reduced.current ? 1 : 1 - Math.exp(-4.5 * dt))
 
     const cp = Math.cos(o.pitch)
     const dirX = Math.sin(cameraState.yaw) * cp
@@ -118,7 +119,7 @@ export default function FollowCamera() {
 
     const cx = focus.current.x + dirX * o.dist
     const cz = focus.current.z + dirZ * o.dist
-    const cy = Math.max(focus.current.y + dirY * o.dist, Math.max(heightAt(cx, cz), 0) + 0.45)
+    const cy = Math.max(focus.current.y + dirY * o.dist, Math.max(heightAt(cx, cz) + coverDepth(cx, cz, heightAt(cx, cz)), 0) + 0.45)
     three.position.set(cx, cy, cz)
     lookAt.copy(focus.current)
     if (o.indoor > 0.001) {

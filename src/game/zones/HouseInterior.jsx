@@ -5,6 +5,8 @@ import { mulberry32 } from '../world/heightfield'
 import { HOUSE, ROOM } from '../world/layout'
 import { certifications, profile } from '../../data/portfolio'
 import { bulb } from '../world/glow'
+import { world } from '../world/uniforms'
+import { life } from './cabin/life'
 
 const IN_X = HOUSE.halfW - 0.25
 const IN_Z = HOUSE.halfD - 0.25
@@ -28,7 +30,7 @@ function Box({ size, position, color, rotation }) {
   return (
     <mesh position={position} rotation={rotation}>
       <boxGeometry args={size} />
-      <meshLambertMaterial color={color} emissive={color} emissiveIntensity={GLOW} />
+      <meshStandardMaterial roughness={0.85} color={color} emissive={color} emissiveIntensity={GLOW} />
     </mesh>
   )
 }
@@ -37,7 +39,7 @@ function Lining({ position, rotation, size, color = '#fff1dc' }) {
   return (
     <mesh position={position} rotation={rotation}>
       <planeGeometry args={size} />
-      <meshLambertMaterial color={color} emissive={color} emissiveIntensity={GLOW + 0.12} />
+      <meshStandardMaterial roughness={0.85} color={color} emissive={color} emissiveIntensity={GLOW + 0.12} />
     </mesh>
   )
 }
@@ -59,11 +61,11 @@ function Floor({ height }) {
     <>
       <mesh rotation-x={-Math.PI / 2} position-y={0.07}>
         <planeGeometry args={[IN_X * 2, IN_Z * 2]} />
-        <meshLambertMaterial map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={GLOW} />
       </mesh>
       <mesh rotation-x={Math.PI / 2} position-y={height - 0.01}>
         <planeGeometry args={[IN_X * 2, IN_Z * 2]} />
-        <meshLambertMaterial color="#ffe3bf" emissive="#ffe3bf" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#ffe3bf" emissive="#ffe3bf" emissiveIntensity={GLOW} />
       </mesh>
     </>
   )
@@ -122,17 +124,17 @@ function Desk() {
       {/* Mug and a small stack of notebooks */}
       <mesh position={[0.1, 0.86, 0.72]}>
         <cylinderGeometry args={[0.05, 0.045, 0.1, 12]} />
-        <meshLambertMaterial color="#2fb7a8" emissive="#2fb7a8" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#2fb7a8" emissive="#2fb7a8" emissiveIntensity={GLOW} />
       </mesh>
       <Box size={[0.3, 0.04, 0.22]} position={[0, 0.83, -0.7]} color="#ffc27a" />
       <Box size={[0.28, 0.04, 0.2]} position={[0.01, 0.87, -0.69]} color="#c8b6ff" />
       <mesh position={[0.8, 0.26, 0]}>
         <cylinderGeometry args={[0.24, 0.2, 0.06, 16]} />
-        <meshLambertMaterial color="#ff7a59" emissive="#ff7a59" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#ff7a59" emissive="#ff7a59" emissiveIntensity={GLOW} />
       </mesh>
       <mesh position={[0.8, 0.12, 0]}>
         <cylinderGeometry args={[0.04, 0.05, 0.24, 8]} />
-        <meshLambertMaterial color={DARK_WOOD} />
+        <meshStandardMaterial roughness={0.85} color={DARK_WOOD} />
       </mesh>
     </group>
   )
@@ -188,7 +190,7 @@ function Bookshelf() {
       {[0, 1, 2, 3, 4].map((i) => <Box key={i} size={[1.76, 0.05, 0.36]} position={[0, 0.14 + i * 0.53, 0]} color={WOOD} />)}
       <instancedMesh ref={books} args={[null, null, placed.length]}>
         <boxGeometry />
-        <meshLambertMaterial emissive="#55391f" />
+        <meshStandardMaterial roughness={0.85} emissive="#55391f" />
       </instancedMesh>
     </group>
   )
@@ -232,14 +234,65 @@ function Plant({ position }) {
     <group position={position}>
       <mesh position-y={0.24}>
         <cylinderGeometry args={[0.24, 0.17, 0.42, 12]} />
-        <meshLambertMaterial color="#ff7a59" emissive="#ff7a59" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#ff7a59" emissive="#ff7a59" emissiveIntensity={GLOW} />
       </mesh>
       {[[0, 0.75, 0, 0.3], [0.17, 0.62, 0.08, 0.22], [-0.16, 0.65, -0.06, 0.24], [0.02, 0.6, -0.17, 0.2]].map(([px, py, pz, r]) => (
         <mesh key={`${px}${pz}`} position={[px, py, pz]}>
           <icosahedronGeometry args={[r, 1]} />
-          <meshLambertMaterial color="#3f9a5a" emissive="#3f9a5a" emissiveIntensity={GLOW} flatShading />
+          <meshStandardMaterial roughness={0.85} color="#3f9a5a" emissive="#3f9a5a" emissiveIntensity={GLOW} flatShading />
         </mesh>
       ))}
+    </group>
+  )
+}
+
+// A wood stove in the corner. Its light is two glowing sheets that flicker with the cabin's fire.
+const PASS_UV = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+function Stove({ height }) {
+  const [x, z] = ROOM.stove
+  const { flames, glow } = useMemo(() => {
+    const uniforms = { uTime: world.uTime, uFire: { value: 1 } }
+    return {
+      flames: new THREE.ShaderMaterial({
+        uniforms, vertexShader: PASS_UV,
+        fragmentShader: /* glsl */ `
+          uniform float uTime, uFire;
+          varying vec2 vUv;
+          void main() {
+            float x = vUv.x * 6.0;
+            float tongue = 0.42 + 0.2 * sin(x * 1.7 + uTime * 3.1) * sin(x * 0.9 - uTime * 2.3) + 0.1 * sin(x * 3.6 + uTime * 6.7);
+            float heat = clamp((tongue * uFire + 0.16 - vUv.y) * 2.4, 0.0, 1.0) * smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+            gl_FragColor = vec4(mix(mix(vec3(0.1, 0.015, 0.01), vec3(1.0, 0.24, 0.03), smoothstep(0.0, 0.45, heat)), vec3(1.0, 0.74, 0.28), smoothstep(0.4, 1.0, heat)), 1.0);
+          }`,
+      }),
+      glow: new THREE.ShaderMaterial({
+        uniforms, vertexShader: PASS_UV, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        fragmentShader: /* glsl */ `
+          uniform float uFire;
+          varying vec2 vUv;
+          void main() {
+            float fade = max(0.0, 1.0 - length(vUv - 0.5) * 2.0);
+            gl_FragColor = vec4(vec3(1.0, 0.38, 0.08) * fade * fade * (uFire * 2.6 - 1.75) * 0.6, 1.0);
+          }`,
+      }),
+    }
+  }, [])
+  useFrame(() => { flames.uniforms.uFire.value = life.fire })
+  const iron = '#38324a'
+  return (
+    <group position={[x, 0, z]}>
+      <Box size={[0.95, 0.05, 0.95]} position={[0, 0.09, 0]} color="#8d8598" />
+      {[[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]].map(([lx, lz]) => <Box key={`${lx}${lz}`} size={[0.06, 0.18, 0.06]} position={[lx, 0.19, lz]} color={iron} />)}
+      <Box size={[0.56, 0.62, 0.56]} position={[0, 0.58, 0]} color={iron} />
+      <Box size={[0.66, 0.05, 0.66]} position={[0, 0.91, 0]} color={iron} />
+      <Box size={[0.03, 0.44, 0.44]} position={[0.285, 0.6, 0]} color="#4a4360" />
+      <mesh position={[0.303, 0.6, 0]} rotation-y={Math.PI / 2} material={flames}><planeGeometry args={[0.33, 0.31]} /></mesh>
+      <mesh position={[0, (height + 0.93) / 2, 0]}>
+        <cylinderGeometry args={[0.085, 0.085, height - 0.93, 12]} />
+        <meshStandardMaterial roughness={0.85} color={iron} emissive={iron} emissiveIntensity={GLOW} />
+      </mesh>
+      <mesh position={[1.05, 0.1, -0.1]} rotation-x={-Math.PI / 2} material={glow}><planeGeometry args={[2.6, 1.9]} /></mesh>
+      <mesh position={[0.32, 0.6, 0]} rotation-y={Math.PI / 2} material={glow}><planeGeometry args={[1.1, 1.1]} /></mesh>
     </group>
   )
 }
@@ -252,7 +305,7 @@ export default function HouseInterior({ height }) {
   })
   const wallY = height / 2
   return (
-    <group ref={group}>
+    <group ref={group} name="room">
       <Floor height={height} />
       <Lining position={[0, wallY, -IN_Z + 0.01]} size={[IN_X * 2, height]} />
       <Lining position={[0, wallY, IN_Z - 0.01]} rotation={[0, Math.PI, 0]} size={[IN_X * 2, height]} />
@@ -265,24 +318,25 @@ export default function HouseInterior({ height }) {
 
       <mesh rotation-x={-Math.PI / 2} position={[0.7, 0.085, 0.1]}>
         <circleGeometry args={[1.7, 40]} />
-        <meshLambertMaterial color="#2fb7a8" emissive="#2fb7a8" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#2fb7a8" emissive="#2fb7a8" emissiveIntensity={GLOW} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0.7, 0.09, 0.1]}>
         <ringGeometry args={[1.15, 1.35, 40]} />
-        <meshLambertMaterial color="#ffc27a" emissive="#ffc27a" emissiveIntensity={GLOW} />
+        <meshStandardMaterial roughness={0.85} color="#ffc27a" emissive="#ffc27a" emissiveIntensity={GLOW} />
       </mesh>
 
       <Desk />
       <Bed />
       <Bookshelf />
       <Certificate />
+      <Stove height={height} />
       <Plant position={[ROOM.plant[0], 0, ROOM.plant[1]]} />
 
       {/* Pendant lamp */}
       <Box size={[0.03, 0.3, 0.03]} position={[0.7, height - 0.15, 0.1]} color="#2a2438" />
       <mesh position={[0.7, height - 0.42, 0.1]}>
         <coneGeometry args={[0.36, 0.3, 20, 1, true]} />
-        <meshLambertMaterial color="#ff7a59" emissive="#ff7a59" emissiveIntensity={0.5} side={THREE.DoubleSide} />
+        <meshStandardMaterial roughness={0.85} color="#ff7a59" emissive="#ff7a59" emissiveIntensity={0.5} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0.7, height - 0.52, 0.1]}>
         <sphereGeometry args={[0.11, 12, 10]} />

@@ -81,7 +81,7 @@ function Key({ spec, held }) {
     <group position={[spec.x, base, spec.z]}>
       <mesh position-y={0.03} receiveShadow>
         <boxGeometry args={[width + 0.16, 0.06, KEY + 0.16]} />
-        <meshLambertMaterial color="#5d5679" />
+        <meshStandardMaterial roughness={0.42} color="#5d5679" />
       </mesh>
       <mesh position-y={0.065} rotation-x={-Math.PI / 2} material={glow}>
         <planeGeometry args={[width + 0.5, KEY + 0.5]} />
@@ -89,11 +89,11 @@ function Key({ spec, held }) {
       <group ref={cap} position-y={0.14}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[width, 0.16, KEY]} />
-          <meshLambertMaterial color="#2e2c5c" />
+          <meshStandardMaterial roughness={0.42} color="#2e2c5c" />
         </mesh>
         <mesh position-y={0.082} castShadow>
           <boxGeometry args={[width - 0.12, 0.012, KEY - 0.12]} />
-          <meshLambertMaterial color="#3a3670" />
+          <meshStandardMaterial roughness={0.42} color="#3a3670" />
         </mesh>
         <mesh position-y={0.09} rotation-x={-Math.PI / 2} material={legend}>
           <planeGeometry args={[spec.legend.length > 1 ? width - 0.15 : KEY - 0.15, KEY - 0.15]} />

@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { advance, Canvas, useFrame } from '@react-three/fiber'
+import { advance, Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerformanceMonitor, useProgress } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import Player from './player/Player'
@@ -11,8 +11,11 @@ import Sky from './world/Sky'
 import Lighting from './world/Lighting'
 import Arrival, { arrival, endArrival, prepareArrival } from './Arrival'
 import Grass from './world/Grass'
+import Reflections from './world/Reflections'
 import PostEffects from './world/PostEffects'
 import Scatter from './world/Scatter'
+import SnowGround from './world/SnowGround'
+import Yard from './zones/Yard'
 import SkyLife from './world/SkyLife'
 import River from './world/River'
 import Weather from './world/Weather'
@@ -49,6 +52,16 @@ if (import.meta.env.DEV) window.__island = { player, cameraRig, input, store: us
 // Waits for real rendered frames so the loading screen lifts onto a finished scene.
 function ReadySignal() {
   const frames = useRef(0)
+  const scene = useThree((s) => s.scene)
+  // Anything solid can be in shade, not just the ground. The cabin's room is lit from within instead.
+  useEffect(() => {
+    const visit = (o) => {
+      if (o.name === 'room') return
+      if (o.isMesh && o.material.isMeshStandardMaterial && !o.material.transparent) o.receiveShadow = true
+      o.children.forEach(visit)
+    }
+    visit(scene)
+  }, [scene])
   useFrame((state) => {
     if (import.meta.env.DEV) window.__island.three = state
     if (++frames.current === 3) useGameStore.getState().setReady()
@@ -97,12 +110,14 @@ export default function GameCanvas() {
         <LoadProgress />
         <Suspense fallback={null}>
           <Physics timeStep="vary" gravity={[0, -20, 0]}>
-            <Lighting shadows={high} />
+            <Lighting shadows={high} skyLight={high} />
             <Sky />
             <Water detail={!touch} />
             <River />
             <Terrain textureSize={touch ? 1024 : 2048} />
+            <SnowGround detail={high} />
             <Scatter dense={!touch} />
+            <Yard detail={!touch} />
             <Grass dense={high} />
             <SkyLife />
             <Weather detail={!touch} />
@@ -118,6 +133,7 @@ export default function GameCanvas() {
             <SocialStones />
             <Arrival />
             <Player />
+            {high && <Reflections />}
             <FollowCamera />
             <Systems />
           </Physics>

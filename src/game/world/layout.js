@@ -20,7 +20,7 @@ export const journeyCurve = curve([[0, 6], [-9, -2], [6, -11], [-9, -21], [6, -3
 const trail = (points, samples) => ({ curve: curve(points), samples, width: 1.35 })
 
 export const PATHS = [
-  { curve: curve([[-7, 13], [-16, 12], [-23, 5], [-30, 4]]), samples: 28 },
+  { curve: curve([[-7, 13], [-16, 12], [-23, 5], [-30, 4], [-33.6, 3.1]]), samples: 32 },
   { curve: curve([[7, 13], [15, 8], [23, 8], [28, 2]]), samples: 28 },
   { curve: journeyCurve, samples: 70, width: 2.3 },
   // Wilderness trails beyond the portfolio zones.
@@ -72,6 +72,14 @@ export const LANDMARKS = [
 ]
 export const landmark = (id) => LANDMARKS.find((l) => l.id === id)
 
+// The campsite, measured from its fire. The tent's open end looks at the fire. `half` is half its
+// length, `wide` half its width at the ground, `high` its ridge.
+export const CAMP = {
+  x: landmark('cove').x, z: landmark('cove').z,
+  tent: { x: 3.4, z: -2, face: [-0.862, 0.507], half: 1.5, wide: 1.42, high: 1.78 },
+  seat: { x: -2.2, z: 1.2 }, wood: { x: -1.5, z: -2.6 },
+}
+
 export const PLAZA_LAMPS = [0.5, 1.6, 2.5, 3.65, 4.6, 5.6].map((a) => [ZONES.spawn.x + Math.cos(a) * 10, ZONES.spawn.z + Math.sin(a) * 10])
 
 // Lantern posts every so often along the wilderness trails.
@@ -81,10 +89,24 @@ export const LANTERNS = PATHS.slice(3).flatMap((p) => p.points
 
 // The house door faces east, toward the path from the plaza.
 export const HOUSE = { x: -40, z: 3, doorX: -36, doorZ: 3, halfW: 4, halfD: 3.5 }
+// The covered porch in front of the door, measured outward from the front wall. It's only looks: the
+// ground underneath stays flat for movement, and characters are raised visually by `porchHeight`.
+export const PORCH = {
+  reach: 1.8, half: 1.75, height: 0.3,
+  steps: [{ from: 1.8, to: 2.16, top: 0.2, half: 1.15 }, { from: 2.16, to: 2.54, top: 0.1, half: 1.3 }],
+}
+export function porchHeight(x, z) {
+  const out = x - HOUSE.x - HOUSE.halfW, across = Math.abs(z - HOUSE.z)
+  if (out < -0.25 || out > 2.54) return 0
+  if (out <= PORCH.reach) return across < PORCH.half ? PORCH.height : 0
+  const step = PORCH.steps.find((s) => out <= s.to)
+  return across < step.half ? step.top : 0
+}
 export const insideHouse = (x, z, margin = 0) => Math.abs(x - HOUSE.x) < HOUSE.halfW + margin && Math.abs(z - HOUSE.z) < HOUSE.halfD + margin
 
 // Furniture, as [x, z] from the middle of the room.
-export const ROOM = { desk: [-3.3, 1], stool: [-2.5, 1], bed: [-1, -2.6], shelf: [0, 3.04], certificate: [-3.72, -1.5], plant: [-3.3, -2.9] }
+export const ROOM = {
+  stove: [-3.2, 2.72], desk: [-3.3, 1], stool: [-2.5, 1], bed: [-1, -2.6], shelf: [0, 3.04], certificate: [-3.72, -1.5], plant: [-3.3, -2.9] }
 const inRoom = ([x, z]) => ({ x: HOUSE.x + x, z: HOUSE.z + z })
 
 // Pedestals sit on an arc around the gallery, opening west toward the plaza.

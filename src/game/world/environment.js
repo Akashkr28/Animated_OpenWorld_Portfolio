@@ -29,15 +29,18 @@ const seasonOfMonth = (m) => (m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? '
 export const TIMES = [['Dawn', 0.27], ['Noon', 0.5], ['Dusk', 0.745], ['Night', 0.96]]
 
 const c = (hex) => new THREE.Color(hex)
+// `sun` is the key light and `sky` / `ground` the fill. The fill stays cool and well below the sun,
+// which is what gives everything a clear light side and a clear dark side.
+const NIGHT = { top: c('#0a0d26'), horizon: c('#1b2348'), sun: c('#a9c0ff'), sky: c('#3d5196'), ground: c('#1a2044'), sunI: 2.5, skyI: 0.68 }
 const KEYS = [
-  { t: 0, top: c('#0a0d26'), horizon: c('#1b2348'), sun: c('#9db4ff'), sky: c('#46558f'), ground: c('#1d2238'), sunI: 0.55, skyI: 0.75 },
-  { t: 0.21, top: c('#0a0d26'), horizon: c('#1b2348'), sun: c('#9db4ff'), sky: c('#46558f'), ground: c('#1d2238'), sunI: 0.55, skyI: 0.75 },
-  { t: 0.27, top: c('#4a5fa8'), horizon: c('#ffb08a'), sun: c('#ffc49a'), sky: c('#b8a8d8'), ground: c('#8d7a8f'), sunI: 1.2, skyI: 1.1 },
-  { t: 0.36, top: c('#6db6e6'), horizon: c('#e6f0ee'), sun: c('#fff3dc'), sky: c('#d9eeff'), ground: c('#9fbf7a'), sunI: 2.2, skyI: 1.5 },
-  { t: 0.64, top: c('#6db6e6'), horizon: c('#ffe6c7'), sun: c('#fff3dc'), sky: c('#d9eeff'), ground: c('#9fbf7a'), sunI: 2.1, skyI: 1.5 },
-  { t: 0.74, top: c('#3d2f78'), horizon: c('#ff8f5e'), sun: c('#ffa266'), sky: c('#a79be0'), ground: c('#8d6f8f'), sunI: 1.4, skyI: 1.2 },
-  { t: 0.8, top: c('#0a0d26'), horizon: c('#1b2348'), sun: c('#9db4ff'), sky: c('#46558f'), ground: c('#1d2238'), sunI: 0.55, skyI: 0.75 },
-  { t: 1, top: c('#0a0d26'), horizon: c('#1b2348'), sun: c('#9db4ff'), sky: c('#46558f'), ground: c('#1d2238'), sunI: 0.55, skyI: 0.75 },
+  { t: 0, ...NIGHT },
+  { t: 0.21, ...NIGHT },
+  { t: 0.27, top: c('#4a5fa8'), horizon: c('#ffb08a'), sun: c('#ffa26a'), sky: c('#96a8e6'), ground: c('#6b6186'), sunI: 3.4, skyI: 1.55 },
+  { t: 0.36, top: c('#5fa9e2'), horizon: c('#f2e6d2'), sun: c('#ffdfb8'), sky: c('#a9caff'), ground: c('#7f8c78'), sunI: 4.3, skyI: 1.55 },
+  { t: 0.64, top: c('#5fa9e2'), horizon: c('#ffe1bb'), sun: c('#ffd6a6'), sky: c('#a9caff'), ground: c('#7f8c78'), sunI: 4.3, skyI: 1.55 },
+  { t: 0.74, top: c('#3d2f78'), horizon: c('#ff8f5e'), sun: c('#ff9a58'), sky: c('#9698e6'), ground: c('#6a5c86'), sunI: 4.2, skyI: 1.55 },
+  { t: 0.8, ...NIGHT },
+  { t: 1, ...NIGHT },
 ]
 
 const reduced = prefersReducedMotion()
@@ -110,6 +113,24 @@ function applyPalette(t) {
   env.light.color.copy(world.uSunColor.value)
 }
 
+// The sun keeps low all day, about 34 degrees at its highest, and swings from east through south to
+// west. It hurries past due south, where light from right behind the camera would flatten everything.
+const SUN_HEIGHT = 0.56
+const compass = (out, angle, y) => {
+  const flat = Math.sqrt(Math.max(0, 1 - y * y))
+  return out.set(Math.sin(angle) * flat, y, Math.cos(angle) * flat)
+}
+function placeSun(t) {
+  const lift = Math.sin((t - 0.25) * Math.PI * 2)
+  const u = (t - 0.44) / 0.28
+  const swing = -1.75 * u / (0.3 + 0.7 * Math.abs(u))
+  compass(env.sun, swing, lift > 0 ? lift * SUN_HEIGHT : lift * 0.95)
+  // The moon keeps to the north, beside and a little behind the cabin and the plaza as you first see
+  // them. That rims their edges with light and lays long shadows out over the snow toward you.
+  const n = (t + 0.25) % 1 * 2
+  compass(env.moon, -3.05 + n * 0.35, 0.26 + Math.max(0, Math.sin(n * Math.PI)) * 0.24)
+}
+
 export function updateEnvironment(dt) {
   if (env.timeTarget !== null) {
     const remaining = (env.timeTarget - env.time + 1) % 1
@@ -117,9 +138,7 @@ export function updateEnvironment(dt) {
     if (remaining <= step) { env.time = env.timeTarget; env.timeTarget = null } else env.time = (env.time + step) % 1
   } else if (!reduced) env.time = (env.time + dt / DAY_SECONDS) % 1
 
-  const a = (env.time - 0.25) * Math.PI * 2
-  env.sun.set(Math.cos(a) * 0.85, Math.sin(a), 0.35).normalize()
-  env.moon.set(-Math.cos(a) * 0.85, Math.max(-Math.sin(a), 0.12) * 0.9, 0.4).normalize()
+  placeSun(env.time)
   env.sunUp = THREE.MathUtils.smoothstep(env.sun.y, -0.04, 0.1)
   const night = 1 - THREE.MathUtils.smoothstep(env.sun.y, -0.16, 0.06)
 
@@ -168,6 +187,8 @@ export function updateEnvironment(dt) {
   applyPalette(env.time)
   updateBulbs(env.dark)
   env.light.dir.copy(env.sun.y > 0.02 ? env.sun : env.moon)
+  // One light plays both parts, so it dims to nothing while it swaps places.
+  env.light.intensity *= THREE.MathUtils.smoothstep(Math.abs(env.sun.y - 0.02), 0, 0.05)
 
   world.uSunDir.value.copy(env.sun)
   world.uMoonDir.value.copy(env.moon)
@@ -187,8 +208,8 @@ export function updateEnvironment(dt) {
 
   // The arrival looks down from high up, so the haze lifts until the robot lands.
   const clearAir = arrival.active ? arrival.blend : 0
-  world.uFogNear.value = 90 - env.fog * 78 + clearAir * 420
-  world.uFogFar.value = 430 - env.fog * 335 + clearAir * 1200
+  world.uFogNear.value = 42 - env.fog * 32 + clearAir * 470
+  world.uFogFar.value = 400 - env.fog * 305 + clearAir * 1230
 
   env.cloudColor.copy(world.uHorizon.value).lerp(grey.setRGB(1, 0.98, 0.95), 0.55 * (1 - night)).multiplyScalar(1 - env.cloud * 0.42 - night * 0.4)
 

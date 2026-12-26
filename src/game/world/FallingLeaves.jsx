@@ -38,7 +38,7 @@ function build(blossoms, oaks, dense) {
 }
 
 function buildMaterial(robot) {
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'falling-leaves'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRain: world.uRain, uRobot: robot, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })

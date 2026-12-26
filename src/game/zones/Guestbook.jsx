@@ -59,21 +59,21 @@ export default function Guestbook() {
       <group position={[GUESTBOOK.x, y, GUESTBOOK.z]} rotation-y={GUESTBOOK.yaw}>
         <mesh position-y={2.4} castShadow>
           <boxGeometry args={[W + 0.2, H + 0.2, 0.2]} />
-          <meshLambertMaterial color="#54362a" />
+          <meshStandardMaterial roughness={0.85} color="#54362a" />
         </mesh>
         <mesh position={[0, 2.4, 0.11]}>
           <planeGeometry args={[W, H - 0.45]} />
-          <meshLambertMaterial map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.45} />
+          <meshStandardMaterial roughness={0.85} map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.45} />
         </mesh>
         {[-1.7, 1.7].map((x) => (
           <mesh key={x} position={[x, 0.55, -0.02]} castShadow>
             <boxGeometry args={[0.26, 1.1, 0.26]} />
-            <meshLambertMaterial color="#54362a" />
+            <meshStandardMaterial roughness={0.85} color="#54362a" />
           </mesh>
         ))}
         <mesh position-y={3.92} castShadow>
           <boxGeometry args={[W + 0.6, 0.18, 0.5]} />
-          <meshLambertMaterial color="#2fb7a8" />
+          <meshStandardMaterial roughness={0.85} color="#2fb7a8" />
         </mesh>
       </group>
       <RigidBody type="fixed" colliders={false}>

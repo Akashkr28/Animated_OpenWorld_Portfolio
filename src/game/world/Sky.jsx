@@ -35,7 +35,10 @@ const fragmentShader = /* glsl */ `
 
     // Stars, twinkling and hidden by cloud.
     vec3 g = floor(dir * 170.0);
-    float star = step(0.9965, fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+    float pick = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    // Round points around each cell's middle. Lighting whole cells drew them as jagged slivers.
+    vec3 centre = normalize(g + 0.5) * 170.0;
+    float star = step(0.996, pick) * smoothstep(0.42, 0.1, length(dir * 170.0 - centre)) * (0.45 + 0.9 * fract(pick * 9173.0));
     float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + g.x * 2.0 + g.y);
     col += star * twinkle * uNight * smoothstep(0.02, 0.2, dir.y) * (1.0 - uCloud);
 
@@ -56,6 +59,18 @@ const fragmentShader = /* glsl */ `
       vec3 lit = mix(uHorizon, vec3(1.0, 0.98, 0.94), 0.55 * (1.0 - uNight));
       vec3 cloud = lit * (1.0 - uCloud * 0.5 * shade - uNight * 0.55);
       col = mix(col, cloud, density * smoothstep(0.0, 0.14, dir.y) * 0.92);
+    }
+    // Other islands, very far off: two faint ranks of worn hills with wide gaps of open sea between.
+    if (dir.y < 0.1 && dir.y > -0.03) {
+      float a = atan(dir.z, dir.x) * 3.0;
+      for (int k = 0; k < 2; k++) {
+        float f = float(k), x = a * (1.0 + f * 0.7) + f * 11.3 + 20.0;
+        float isle = smoothstep(0.6, 0.86, noise(vec2(x * 0.75, 3.0 + f * 9.0)));
+        float ridge = isle * (0.35 + 0.65 * noise(vec2(x * 3.1, 7.0 + f))) * (0.8 + 0.2 * noise(vec2(x * 13.0, 1.0))) * (0.078 - f * 0.02);
+        float land = smoothstep(0.0012, -0.0012, dir.y - ridge) * step(0.004, ridge);
+        vec3 tone = mix(uHorizon * mix(0.5, 0.22, uNight), uHorizon, 0.15 + f * 0.3);
+        col = mix(col, tone, land * (0.95 - f * 0.2));
+      }
     }
     col += vec3(0.75, 0.8, 1.0) * uFlash * 0.45;
     gl_FragColor = vec4(col, 1.0);

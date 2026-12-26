@@ -15,15 +15,15 @@ function Lamp({ x, z }) {
     <group position={[x, y, z]}>
       <mesh position-y={1.3} castShadow>
         <cylinderGeometry args={[0.07, 0.11, 2.6, 6]} />
-        <meshLambertMaterial color="#2e2c5c" />
+        <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
       </mesh>
       <mesh position-y={2.75}>
         <icosahedronGeometry args={[0.24, 0]} />
-        <primitive object={bulb('#ffd591')} attach="material" />
+        <primitive object={bulb('#ffb95e')} attach="material" />
       </mesh>
       <mesh position-y={3}>
         <coneGeometry args={[0.3, 0.2, 6]} />
-        <meshLambertMaterial color="#2e2c5c" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
       </mesh>
     </group>
   )
@@ -39,21 +39,21 @@ export default function SpawnPlaza() {
       <group position={[SIGN.x, y, SIGN.z]} rotation-y={SIGN.yaw}>
         <mesh position={[0, 2.7, 0]} castShadow>
           <boxGeometry args={[5.5, 3.2, 0.22]} />
-          <meshLambertMaterial color="#54362a" />
+          <meshStandardMaterial roughness={0.85} color="#54362a" />
         </mesh>
         <mesh position={[0, 2.7, 0.12]}>
           <planeGeometry args={[5.3, 2.98]} />
-          <meshLambertMaterial map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.35} />
+          <meshStandardMaterial roughness={0.85} map={texture} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.35} />
         </mesh>
         {[-2.3, 2.3].map((px) => (
           <mesh key={px} position={[px, 1.1, -0.02]} castShadow>
             <boxGeometry args={[0.3, 2.2, 0.3]} />
-            <meshLambertMaterial color="#54362a" />
+            <meshStandardMaterial roughness={0.85} color="#54362a" />
           </mesh>
         ))}
         <mesh position={[0, 4.42, 0]} castShadow>
           <boxGeometry args={[5.9, 0.2, 0.55]} />
-          <meshLambertMaterial color="#ff7a59" />
+          <meshStandardMaterial roughness={0.85} color="#ff7a59" />
         </mesh>
       </group>
       <RigidBody type="fixed" colliders={false}>

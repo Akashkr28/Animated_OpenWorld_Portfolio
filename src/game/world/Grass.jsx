@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
-import { distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep } from './heightfield'
-import { insideHouse, nearSocial } from './layout'
+import { distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
+import { insideHouse, nearSocial, porchHeight } from './layout'
 import { world } from './uniforms'
 
 // A meadow that only exists around the robot. The ground is split into cells, and each cell
@@ -55,7 +56,7 @@ function buildClump(blades) {
 }
 
 function buildMaterial(robot, reach) {
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'grass'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRobot: robot, uReach: { value: reach }, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
@@ -115,7 +116,7 @@ function buildMaterial(robot, reach) {
 }
 
 function growth(x, z, h, nearEdge) {
-  if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || nearSocial(x, z, 0.3)) return 0
+  if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || porchHeight(x - 0.15, z) > 0 || nearSocial(x, z, 0.3) || nearWalkway(x, z).gap < 0.15) return 0
   let size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h)
   if (nearEdge) {
     const path = distToPath(x, z), zone = distToZone(x, z), river = distToRiver(x, z)
@@ -196,5 +197,5 @@ export default function Grass({ dense }) {
   })
   useEffect(() => () => { field.geometry.dispose(); field.material.dispose() }, [field])
 
-  return <mesh geometry={field.geometry} material={field.material} frustumCulled={false} receiveShadow />
+  return <mesh layers={NOT_REFLECTED} geometry={field.geometry} material={field.material} frustumCulled={false} receiveShadow />
 }
