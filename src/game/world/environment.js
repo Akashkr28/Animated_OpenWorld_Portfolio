@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { world } from './uniforms'
+import { camera } from '../player/playerState'
 import { arrival } from '../Arrival'
 import { updateBulbs } from './glow'
 import { useGameStore } from '../../store/useGameStore'
@@ -14,9 +15,11 @@ export const WEATHER = {
   windy: { label: 'Windy', cloud: 0.38, rain: 0, wind: 1, fog: 0, next: ['clear', 'cloudy', 'rain'] },
   rain: { label: 'Rain', cloud: 0.93, rain: 0.6, wind: 0.5, fog: 0.4, next: ['storm', 'cloudy', 'clear'] },
   storm: { label: 'Storm', cloud: 1, rain: 1, wind: 1, fog: 0.55, next: ['rain'] },
-  fog: { label: 'Fog', cloud: 0.6, rain: 0, wind: 0.08, fog: 1, next: ['clear', 'cloudy'] },
+  fog: { label: 'Fog', cloud: 0.78, rain: 0, wind: 0.08, fog: 1, next: ['clear', 'cloudy'] },
 }
 export const WEATHER_ORDER = Object.keys(WEATHER)
+// The same skies bring snow in winter, and are called what they are.
+export const weatherLabel = (name, season) => (season === 'winter' && { rain: 'Snowfall', storm: 'Blizzard' }[name]) || WEATHER[name].label
 
 export const SEASONS = {
   spring: { label: 'Spring', line: 'Blossom on the trees, petals on the grass.' },
@@ -80,6 +83,8 @@ export const env = {
   cloud: 0.12, rain: 0, wind: 0.22, fog: 0, wet: 0,
   night: 0, dark: 0, flash: 0, rainbow: 0, bolt: 0,
   windAngle: 0.65,
+  gale: 0, // a storm in winter
+  murk: 0, // how thick fog lies, once the arrival is over
   sunUp: 1,
   strikeTimer: 5,
   sun: new THREE.Vector3(),
@@ -125,13 +130,15 @@ function applyPalette(t) {
   blend(world.uTop.value, a.top, b.top)
   blend(world.uHorizon.value, a.horizon, b.horizon)
   world.uHorizon.value.lerp(grey.setRGB(0.72, 0.76, 0.8).multiplyScalar(1 - env.night * 0.85), env.fog * 0.6 * (1 - env.rain * 0.5))
-  // Rain clouds block most of the light, so heavy weather gets properly dark.
-  world.uTop.value.multiplyScalar(1 - env.rain * 0.66)
-  world.uHorizon.value.multiplyScalar(1 - env.rain * 0.56)
+  // Rain clouds block most of the light, so heavy weather gets properly dark. Falling snow scatters it instead.
+  const gloom = env.rain * (1 - env.seasonMix.winter * 0.78)
+  world.uTop.value.multiplyScalar(1 - gloom * 0.62)
+  world.uHorizon.value.multiplyScalar(1 - gloom * 0.5)
+  world.uHorizon.value.lerp(grey.setRGB(0.5, 0.57, 0.67).multiplyScalar(1 - env.night * 0.84), env.gale * 0.85)
   world.uSunColor.value.lerpColors(a.sun, b.sun, f)
   env.sky.lerpColors(a.sky, b.sky, f)
   env.ground.lerpColors(a.ground, b.ground, f)
-  env.skyI = (a.skyI + (b.skyI - a.skyI) * f) * (1 - env.cloud * 0.28) * (1 - env.rain * 0.5)
+  env.skyI = (a.skyI + (b.skyI - a.skyI) * f) * (1 - env.cloud * 0.28) * (1 - gloom * 0.4)
   env.light.intensity = (a.sunI + (b.sunI - a.sunI) * f) * (1 - cover * 0.8) * (1 - env.rain * 0.4)
   // Summer sun is strong and a little golden, spring's is gentle.
   env.light.intensity *= 1 + (env.seasonMix.summer * 0.13 - env.seasonMix.spring * 0.03 - env.seasonMix.autumn * 0.06) * (1 - env.night)
@@ -173,7 +180,7 @@ export function updateEnvironment(dt) {
     if (env.weatherTimer <= 0) {
       const options = WEATHER[env.weather].next
       const next = options[Math.floor(Math.random() * options.length)]
-      if (next !== env.weather) announce(WEATHER[next].label, weatherLine(next))
+      if (next !== env.weather) announce(weatherLabel(next, env.season), weatherLine(next))
       setWeather(next)
     }
   }
@@ -187,20 +194,28 @@ export function updateEnvironment(dt) {
   env.fog += (w.fog - env.fog) * k
   env.night = night
   env.dark = Math.max(night, env.cloud * env.rain * 0.8)
-  env.wet += ((env.rain > 0.08 ? 1 : 0) - env.wet) * (1 - Math.exp(-dt * (env.rain > 0.08 ? 0.5 : 0.07)))
+  env.gale = env.seasonMix.winter * THREE.MathUtils.smoothstep(env.rain, 0.62, 0.95)
+  env.wet += ((env.rain > 0.08 ? 1 - env.seasonMix.winter : 0) - env.wet) * (1 - Math.exp(-dt * (env.rain > 0.08 ? 0.5 : 0.07)))
 
   const t = world.uTime.value
   const gusting = 1 + Math.sin(t * 0.23) * 0.3 + Math.sin(t * 0.71 + 1) * 0.18
   env.wind += (w.wind * gusting - env.wind) * k
   env.windAngle += Math.sin(t * 0.05) * dt * 0.05
+  // Driving rain and snow only look driven from the side. In a storm the wind comes slowly round until it
+  // crosses the view, from whichever side is nearer.
+  const across = Math.atan(Math.tan(-camera.yaw - env.windAngle)), spare = Math.sign(across) * Math.max(0, Math.abs(across) - 0.3)
+  env.windAngle += spare * (1 - Math.exp(-Math.max(0, dt) * 0.8)) * Math.max(env.gale, env.rain)
 
-  if (wasRaining > 0.25 && env.rain <= 0.25 && env.sunUp > 0.5 && w.rain === 0) {
+  world.uBlown.value.x += Math.cos(env.windAngle) * env.wind * Math.max(0, dt)
+  world.uBlown.value.y += Math.sin(env.windAngle) * env.wind * Math.max(0, dt)
+
+  if (env.season !== 'winter' && wasRaining > 0.25 && env.rain <= 0.25 && env.sunUp > 0.5 && w.rain === 0) {
     env.rainbow = 1
     announce('A rainbow', 'The rain has passed.')
   }
   env.rainbow = Math.max(0, env.rainbow - dt / 50)
 
-  if (env.weather === 'storm' && env.rain > 0.7 && !reduced) {
+  if (env.weather === 'storm' && env.season !== 'winter' && env.rain > 0.7 && !reduced) {
     env.strikeTimer -= dt
     if (env.strikeTimer <= 0) {
       env.strikeTimer = 5 + Math.random() * 11
@@ -243,18 +258,23 @@ export function updateEnvironment(dt) {
 
   // The arrival looks down from high up, so the haze lifts until the robot lands.
   const clearAir = arrival.active ? arrival.blend : 0
-  world.uFogNear.value = 42 - env.fog * 32 + clearAir * 470
-  world.uFogFar.value = 400 - env.fog * 305 + clearAir * 1230
-
+  const thick = Math.max(env.fog, env.gale)
+  world.uFogNear.value = 42 - thick * 32 + clearAir * 470
+  world.uFogFar.value = 400 - thick * 305 + clearAir * 1230
+  // Rain and cloud bring a little haze, but only real fog lies on the ground.
+  env.murk = THREE.MathUtils.smoothstep(env.fog, 0.58, 0.95) * (1 - clearAir)
+  world.uGale.value = env.gale
 
   // Light rain drops away faster than it falls, so the sound ends with the last visible streaks.
   // In winter the rain falls as snow, which is silent.
   const rainHeard = env.rain * Math.min(1, env.rain * 2.5) * (1 - env.seasonMix.winter)
-  setAmbience({ wind: env.wind, rain: rainHeard, night: night * (1 - env.rain) })
+  setAmbience({ wind: env.wind + env.gale * 1.3, rain: rainHeard, night: night * (1 - env.rain) })
   publishClock()
 }
 
 function weatherLine(name) {
+  if (env.season === 'winter' && name === 'storm') return 'Snow is driving in sideways. Follow the lanterns.'
+  if (env.season === 'winter' && name === 'rain') return 'Snow is falling thick and soft.'
   return {
     clear: 'The sky opens up.', cloudy: 'Clouds are rolling in.', windy: 'The wind is picking up.',
     rain: 'Rain is starting to fall.', storm: 'A storm is breaking overhead.', fog: 'Fog is creeping across the island.',

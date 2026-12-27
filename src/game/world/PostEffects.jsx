@@ -5,6 +5,7 @@ import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postpro
 import * as THREE from 'three'
 import { env } from './environment'
 import { AO_GLSL, Occlusion } from './occlusion'
+import { heightAt } from './heightfield'
 import { player } from '../player/playerState'
 import { world } from './uniforms'
 
@@ -84,6 +85,30 @@ const MIST = /* glsl */ `
   uniform float uDensity, uHaze, uSeaMist;
   uniform vec3 uSeaMistColor;
   uniform vec3 uHazeColor;
+  uniform vec4 uBank; // fog on the ground: how dense, how high its floor is, how deep it lies, and how dense the thin air above it is
+  uniform vec3 uBankColor;
+  uniform vec2 uBankDrift;
+  uniform float uBankPuff;
+  float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float mNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mHash(i), mHash(i + vec2(1, 0)), f.x), mix(mHash(i + vec2(0, 1)), mHash(i + vec2(1, 1)), f.x), f.y);
+  }
+  // Air that thins with height, added up along the line of sight.
+  float column(float from, float to, float far, float deep) {
+    float a = max(from / deep, -1.2), b = max(to / deep, -1.2);
+    return far * (abs(b - a) > 0.01 ? (exp(-a) - exp(-b)) / (b - a) : exp(-a));
+  }
+  // Thickest over the ground, in slow banks that drift by, and thin enough overhead for treetops to stand out.
+  vec3 fogged(vec3 c, vec3 eye, vec3 gaze, float far) {
+    if (uBank.x + uBank.w < 0.0005) return c;
+    float top = eye.y + gaze.y * far - uBank.y, reach = max(far - 6.0, 0.0);
+    vec2 p1 = eye.xz + gaze.xz * min(far, 13.0), p2 = eye.xz + gaze.xz * min(far, 32.0);
+    float banks = mNoise(p1 * 0.13 - uBankDrift) * 0.35 + mNoise(p1 * 0.34 - uBankDrift * 1.7) * 0.2 + mNoise(p2 * 0.06 - uBankDrift * 0.5) * 0.45;
+    float amount = uBank.x * column(eye.y - uBank.y, top, reach, uBank.z) * mix(1.0, 0.35 + banks * 1.3, uBankPuff) + uBank.w * column(eye.y - uBank.y, top, reach, 30.0);
+    return mix(c, uBankColor * (0.93 + banks * 0.14), (1.0 - exp(-amount)) * 0.985);
+  }
   void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
     vec4 view = uInverseProjection * vec4(vec3(uv, min(depth, 0.99999)) * 2.0 - 1.0, 1.0);
     vec3 at = (uCameraWorld * vec4(view.xyz / view.w, 1.0)).xyz;
@@ -93,7 +118,7 @@ const MIST = /* glsl */ `
     float around_ = atan(gaze.z, gaze.x), bank = 0.75 + 0.25 * sin(around_ * 3.0 + 1.0) * sin(around_ * 7.0);
     float up = gaze.y > 0.0 ? exp(-gaze.y * (44.0 - bank * 22.0)) : exp(gaze.y * 30.0);
     float veil = up * uSeaMist;
-    if (depth >= 0.9999) { outputColor = vec4(mix(inputColor.rgb, uSeaMistColor, veil), inputColor.a); return; }
+    if (depth >= 0.9999) { outputColor = vec4(fogged(mix(inputColor.rgb, uSeaMistColor, veil), eye, gaze, 420.0), inputColor.a); return; }
     // Density falls off with height, integrated along the line of sight.
     float from = max(eye.y - 2.2, -4.0) / 2.6, to = max(at.y - 2.2, -4.0) / 2.6;
     float layer = abs(to - from) > 0.01 ? (exp(-from) - exp(-to)) / (to - from) : exp(-from);
@@ -114,7 +139,7 @@ const MIST = /* glsl */ `
       c = mix(c, uHazeColor, (1.0 - exp(-uHaze * max(far - 13.0, 0.0) * hang)) * 0.86 * (1.0 - smoothstep(26.0, 48.0, at.y))); // clouds are above it
     }
     c = mix(c, uSeaMistColor, veil * smoothstep(120.0, 620.0, far));
-    outputColor = vec4(c, inputColor.a);
+    outputColor = vec4(fogged(c, eye, gaze, min(far, 420.0)), inputColor.a);
   }
 `
 const MIST_BY_TIME = [[0, 0.006], [0.2, 0.0065], [0.28, 0.008], [0.36, 0.003], [0.64, 0.0025], [0.74, 0.005], [0.82, 0.006], [1, 0.006]]
@@ -136,6 +161,10 @@ class MistEffect extends Effect {
         ['uHazeColor', new THREE.Uniform(new THREE.Color())],
         ['uCreases', new THREE.Uniform(0)],
         ['uAutumnMist', new THREE.Uniform(0)],
+        ['uBank', new THREE.Uniform(new THREE.Vector4(0, 2, 3, 0))],
+        ['uBankColor', new THREE.Uniform(new THREE.Color())],
+        ['uBankDrift', new THREE.Uniform(new THREE.Vector2())],
+        ['uBankPuff', new THREE.Uniform(0)],
         ['uCreaseTone', new THREE.Uniform(new THREE.Color())],
         ['uOcclusion', new THREE.Uniform(null)],
         ['uOcclusionTexel', new THREE.Uniform(new THREE.Vector2())],
@@ -180,6 +209,13 @@ class MistEffect extends Effect {
     u.get('uSeaMist').value = player.indoors ? 0 : 0.97
     u.get('uSeaMistColor').value.copy(world.uHorizon.value).lerp(MIST_NIGHT, env.night * 0.55)
     u.get('uHazeColor').value.lerpColors(HAZE_DAY, HAZE_NIGHT, env.night).lerp(world.uHorizon.value, 0.35)
+    // Fog settles where the visitor is, but not up a mountain: climb high enough and you look down on it.
+    const fog = player.indoors ? 0 : env.murk, gale = player.indoors ? 0 : env.gale, bank = u.get('uBank').value
+    const floor = THREE.MathUtils.clamp(heightAt(player.position.x, player.position.z), 0.6, 9)
+    bank.set(fog * 0.11 + gale * 0.045, bank.y + (floor - bank.y) * 0.03, 2.6 + gale * 3, fog * 0.016 + gale * 0.055)
+    u.get('uBankPuff').value = Math.min(1, fog + gale * 0.7)
+    u.get('uBankDrift').value.copy(world.uBlown.value).multiplyScalar(0.6).addScalar(world.uTime.value * 0.02)
+    u.get('uBankColor').value.copy(world.uHorizon.value).lerp(MIST_NIGHT, env.night * 0.45)
     u.get('uMistColor').value.copy(world.uHorizon.value).lerp(white, 0.2 * (1 - env.night)).multiplyScalar(0.5 + (1 - env.night) * 0.3)
   }
 }
@@ -195,7 +231,7 @@ export default function PostEffects({ rich }) {
 
   useFrame(({ camera }) => {
     const time = env.solar
-    grade.follow(time, Math.max(env.cloud * env.rain, env.fog * 0.7))
+    grade.follow(time, Math.max(env.cloud * env.rain * (1 - env.seasonMix.winter * 0.6), env.fog * 0.4))
     mist.follow(camera, time, rich)
   })
 

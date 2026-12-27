@@ -9,21 +9,22 @@ import { world } from './uniforms'
 // beach. Nothing is painted. Each patch of ground works out what it's made of from where it is, and the
 // layers meet by height, so grass stands over the edge of a path and pebbles sit up out of the sand.
 
-// How far each spot is inside the edge of the nearest path, and from its middle line, in metres.
+// How far each spot is inside the edge of the nearest path, and from its middle line, in metres. Then which
+// way that path runs, as the cosine and sine of twice its angle, so both directions along it read alike.
 const MAP = 1024, IN = 3.5, RANGE = 6, MIDDLE = 4
 const pathMap = (() => {
-  const edge = new Float32Array(MAP * MAP).fill(-IN), middle = new Float32Array(MAP * MAP).fill(MIDDLE), px = MAP / SPAN, at = (v) => (v + SPAN / 2) * px - 0.5
+  const edge = new Float32Array(MAP * MAP).fill(-IN), middle = new Float32Array(MAP * MAP).fill(MIDDLE), way = new Float32Array(MAP * MAP * 2), px = MAP / SPAN, at = (v) => (v + SPAN / 2) * px - 0.5
   for (const { points, width } of PATHS) for (let k = 1; k < points.length; k++) {
     const ax = at(points[k - 1].x), az = at(points[k - 1].z), bx = at(points[k].x), bz = at(points[k].z), dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, reach = (width + IN) * px
     for (let j = Math.max(0, Math.floor(Math.min(az, bz) - reach)); j <= Math.min(MAP - 1, Math.max(az, bz) + reach); j++) for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - reach)); i <= Math.min(MAP - 1, Math.max(ax, bx) + reach); i++) {
       const t = Math.min(1, Math.max(0, ((i - ax) * dx + (j - az) * dz) / l)), d = Math.hypot(ax + dx * t - i, az + dz * t - j) / px, o = j * MAP + i
       if (width - d > edge[o]) edge[o] = width - d
-      if (d < middle[o]) middle[o] = d
+      if (d < middle[o]) { middle[o] = d; way[o * 2] = (dx * dx - dz * dz) / l; way[o * 2 + 1] = (2 * dx * dz) / l }
     }
   }
-  const data = new Uint16Array(MAP * MAP * 2), half = THREE.DataUtils.toHalfFloat
-  for (let o = 0; o < MAP * MAP; o++) { data[o * 2] = half(edge[o]); data[o * 2 + 1] = half(middle[o]) }
-  const t = new THREE.DataTexture(data, MAP, MAP, THREE.RGFormat, THREE.HalfFloatType)
+  const data = new Uint16Array(MAP * MAP * 4), half = THREE.DataUtils.toHalfFloat
+  for (let o = 0; o < MAP * MAP; o++) [edge[o], middle[o], way[o * 2], way[o * 2 + 1]].forEach((v, k) => { data[o * 4 + k] = half(v) })
+  const t = new THREE.DataTexture(data, MAP, MAP, THREE.RGBAFormat, THREE.HalfFloatType)
   t.minFilter = t.magFilter = THREE.LinearFilter
   t.needsUpdate = true
   return t
@@ -37,7 +38,7 @@ export const GROUND_GLSL = /* glsl */ `
   uniform highp sampler2DArray uGroundColor, uGroundDetail;
   uniform sampler2D uPaths;
   uniform float uSummer;
-  float puddled = 0.0;
+  float puddled = 0.0, film = 0.0; // standing water, and the thin sheen on anything hard that's wet
   float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
   float gNoise(vec2 p) {
     vec2 i = floor(p), t = fract(p);
@@ -55,6 +56,20 @@ export const GROUND_GLSL = /* glsl */ `
     t = smoothstep(0.25, 0.75, t - 0.35 * (da.b - db.b));
     c = mix(textureGrad(uGroundColor, vec3(p + a, layer), dx, dy).rgb, textureGrad(uGroundColor, vec3(p + b, layer), dx, dy).rgb, t) / 0.4;
     d = mix(da, db, t);`}
+  }
+
+  // Rings spreading where drops land: small, brief, and only a tilt of the water, so they show as a shiver in
+  // what it reflects.
+  vec2 rainRings(vec2 p) {
+    vec2 tilt = vec2(0.0);
+    for (int k = 0; k < 2; k++) {
+      vec2 q = p * (k == 0 ? 2.7 : 3.9) + float(k) * 0.37, cell = floor(q);
+      float h = gHash(cell + float(k) * 7.0), t = uTime * (1.2 + h * 0.6) + h * 9.0, age = fract(t), beat = mod(floor(t), 61.0);
+      vec2 from = fract(q) - 0.5 - (vec2(gHash(cell + beat * 3.1), gHash(cell + beat * 5.7 + 2.0)) - 0.5) * 0.4;
+      float l = length(from), off = l - age * 0.3;
+      tilt += from / max(l, 0.01) * sin(off * 52.0) * smoothstep(0.075, 0.0, abs(off)) * (1.0 - age) * (1.0 - age);
+    }
+    return tilt;
   }
 
   // Paving. For the slab under \`q\`: how far in from its edge, the way to that edge, and its middle.
@@ -195,10 +210,17 @@ export const GROUND_GLSL = /* glsl */ `
       tilt = mix(tilt, vec3(relief.r - 0.502, 0.0, 0.502 - relief.g) * 1.3 * (1.0 - cold), stony);
     }
 
-    // Spring rain stands in every dip that's level enough to hold it, most of all in the wheel tracks.
+    // Rain soaks in and darkens everything, bare earth most of all.
+    float soak = uWet * (1.0 - uSnow), hard = clamp(road + bare * dry * 0.8, 0.0, 1.0);
+    sum *= mix(vec3(1.0), mix(vec3(0.74, 0.76, 0.76), vec3(0.46, 0.45, 0.46), max(hard, beach)), soak);
+    rough = mix(rough, mix(0.6, 0.34, hard), soak);
+    film = road * 0.5 + bare * dry * 0.2;
+    // Water stands in every dip that's level enough to hold it, most of all in the wheel tracks. In spring
+    // there's always some about, and the rest of the year it comes and goes with the rain.
+    float standing = max(uSpring, smoothstep(0.2, 0.9, soak)), brim = 0.7 - soak * 0.055;
     float dip = gNoise(at.xz * 0.21 + 91.0) * 0.55 + gNoise(at.xz * 0.77 + 13.0) * 0.45 + road * (0.05 + track * 0.09);
-    puddled = smoothstep(0.7, 0.735, dip + (n3 - 0.5) * 0.03) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * uSpring * (1.0 - stony);
-    float shore_ = smoothstep(0.62, 0.7, dip) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * uSpring * (1.0 - stony);
+    puddled = smoothstep(brim, brim + 0.035, dip + (n3 - 0.5) * 0.03) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * standing * (1.0 - stony);
+    float shore_ = smoothstep(brim - 0.08, brim, dip) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * standing * (1.0 - stony);
     sum *= mix(1.0, 0.62, shore_); // mud round the edge
     sum = mix(sum, sum * 0.34 + vec3(0.012, 0.012, 0.01), puddled);
     tilt *= 1.0 - puddled;
@@ -229,10 +251,13 @@ export const GROUND_GLSL = /* glsl */ `
         vec3 paved = mix(joint, slab, stone);
         paved = mix(paved, mix(vec3(0.075, 0.125, 0.03), vec3(0.15, 0.2, 0.055), n3) * (0.65 + 0.7 * gNoise(at.xz * 23.0)), moss * 0.85);
         float inside = max(laid, step(length(q), ${f(radius - 0.9)}));
+        paved *= mix(1.0, 0.52, soak);
         sum = mix(sum, paved, inside);
         tilt = mix(tilt, lean1 * stone * (1.0 - moss * 0.6), inside);
-        puddled *= 1.0 - inside;
-        rough = mix(rough, mix(0.95, mix(0.62, 0.86, relief.b), stone * (1.0 - moss)), inside);
+        float pool = smoothstep(0.55, 0.6, gNoise(q * 0.42 + 3.0) * 0.6 + gNoise(q * 1.15 + 8.0) * 0.4 + (0.05 - min(edge, 0.05)) * 1.2) * smoothstep(0.25, 0.9, soak);
+        puddled = mix(puddled, pool, inside);
+        film = mix(film, 0.75, inside);
+        rough = mix(rough, mix(0.95, mix(0.62, 0.86, relief.b), stone * (1.0 - moss)) * mix(1.0, 0.4, soak), inside);
       }
     }`).join('\n    ')}
     lean = tilt;

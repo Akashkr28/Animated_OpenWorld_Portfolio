@@ -12,57 +12,12 @@ import Campsite from './camp/Campsite'
 import Boat from './bridges/Boat'
 import Flag from './bridges/Flag'
 import Walkway from './bridges/Walkway'
+import Windmill from './mill/Windmill'
 import { frames } from './bridges/frame'
 
 const STONE = '#9a948a'
-const WOOD = '#7a5038'
 
 const at = (id) => { const l = landmark(id); return [l.x, heightAt(l.x, l.z), l.z] }
-
-function Windmill() {
-  const [x, y, z] = at('windmill')
-  const rotor = useRef()
-  useFrame((_, dt) => { rotor.current.rotation.z -= dt * (0.25 + env.wind * 3.4) })
-  return (
-    <>
-      <group position={[x, y, z]} rotation-y={-0.5}>
-        <mesh position-y={4.2} castShadow>
-          <cylinderGeometry args={[1.7, 2.8, 8.4, 8]} />
-          <meshStandardMaterial roughness={0.85} color="#fff1dc" flatShading />
-        </mesh>
-        <mesh position-y={9.3} castShadow>
-          <coneGeometry args={[2.2, 2, 8]} />
-          <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
-        </mesh>
-        <mesh position={[0, 1.2, 2.75]}>
-          <boxGeometry args={[1.2, 2.4, 0.2]} />
-          <meshStandardMaterial roughness={0.85} color="#7a5038" />
-        </mesh>
-        <group ref={rotor} position={[0, 8, 2.2]}>
-          <mesh rotation-x={Math.PI / 2}>
-            <cylinderGeometry args={[0.28, 0.28, 0.7, 8]} />
-            <meshStandardMaterial roughness={0.85} color={WOOD} />
-          </mesh>
-          {[0, 1, 2, 3].map((i) => (
-            <group key={i} rotation-z={(i * Math.PI) / 2}>
-              <mesh position-y={2.8} castShadow>
-                <boxGeometry args={[0.16, 5.6, 0.1]} />
-                <meshStandardMaterial roughness={0.85} color={WOOD} />
-              </mesh>
-              <mesh position={[0.46, 3.4, 0]} castShadow>
-                <boxGeometry args={[0.92, 3.8, 0.04]} />
-                <meshStandardMaterial roughness={0.85} color="#ffc27a" side={THREE.DoubleSide} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      </group>
-      <RigidBody type="fixed" colliders={false}>
-        <CylinderCollider args={[4.2, 2.7]} position={[x, y + 4.2, z]} />
-      </RigidBody>
-    </>
-  )
-}
 
 function Grove() {
   const [x, y, z] = at('grove')

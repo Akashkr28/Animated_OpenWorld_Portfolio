@@ -10,14 +10,14 @@ import { world } from '../../world/uniforms'
 export const canvas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 })
 canvas.customProgramCacheKey = () => 'camp-canvas'
 canvas.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, campfire, canvasMap, snowMap, { uSnow: world.uSnow, uWet: world.uWet, uFloor: { value: heightAt(CAMP.x, CAMP.z) } })
+  Object.assign(shader.uniforms, campfire, canvasMap, snowMap, { uSnow: world.uSnow, uWet: world.uWet, uNight: world.uNight, uFloor: { value: heightAt(CAMP.x, CAMP.z) } })
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec2 aUv, aCloth;\nvarying vec2 vWeave, vCloth;\nvarying vec3 vPlace;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWeave = aUv;\nvCloth = aCloth;\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       uniform sampler2D uCanvas, uSnowMap;
-      uniform float uSnow, uWet, uFloor;
+      uniform float uSnow, uWet, uNight, uFloor;
       varying vec2 vWeave, vCloth;
       varying vec3 vPlace;
       vec3 weave;
@@ -55,6 +55,9 @@ canvas.onBeforeCompile = (shader) => {
       vec3 toLamp = uTentLamp.xyz - vPlace;
       float d2 = dot(toLamp, toLamp), side_ = dot(out_, toLamp / sqrt(d2));
       outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.25) * uTentLamp.w * (max(side_, 0.0) * 1.15 + max(-side_, 0.0) * through * 6.0 + 0.08) / (0.45 + d2 * 0.75) * (1.0 - smoothstep(2.2, 4.0, sqrt(d2)));
+      // Pale cloth picks up what moonlight there is.
+      outgoingLight += diffuseColor.rgb * vec3(0.1, 0.14, 0.26) * uNight * smoothstep(1.2, 3.5, up);
+      outgoingLight += diffuseColor.rgb * postLight(vPlace, out_);
       outgoingLight *= mix(0.62, 1.0, smoothstep(0.0, 0.3, up));
       #include <opaque_fragment>`)
 }

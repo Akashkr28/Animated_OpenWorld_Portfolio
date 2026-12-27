@@ -81,6 +81,30 @@ export const CAMP = {
   seat: { x: -2.2, z: 1.2 }, wood: { x: -1.5, z: -2.6 },
 }
 
+// The windmill's yard, measured from the middle of the tower with +z out of the door, before turning.
+export const MILL = {
+  x: landmark('windmill').x, z: landmark('windmill').z, turn: -0.5,
+  cart: { x: 3.0, z: 4.15, turn: -1.95 }, sacks: { x: 1.75, z: 3.0 }, fence: 5.75,
+  walk: [[-5.4, 2.9], [-4, 3.3], [-2.5, 3.95], [-1, 4.4], [0, 4.1]], // trodden from the end of the path to the door
+}
+export function fromMill(x, z) {
+  const c = Math.cos(MILL.turn), s = Math.sin(MILL.turn)
+  return [MILL.x + x * c + z * s, MILL.z - x * s + z * c]
+}
+const millWalk = MILL.walk.map(([x, z]) => fromMill(x, z)), millCart = fromMill(MILL.cart.x, MILL.cart.z), millSacks = fromMill(MILL.sacks.x, MILL.sacks.z)
+// How far the grass round the mill has been left alone: 0 where it's trodden or built on, 1 where it grows.
+export function millGrass(x, z) {
+  const away = Math.hypot(x - MILL.x, z - MILL.z)
+  if (away > 9) return 1
+  let gap = Math.min(away - 2.95, Math.hypot(x - millCart[0], z - millCart[1]) - 1.25, Math.hypot(x - millSacks[0], z - millSacks[1]) - 0.75)
+  for (let i = 1; i < millWalk.length; i++) {
+    const [ax, az] = millWalk[i - 1], dx = millWalk[i][0] - ax, dz = millWalk[i][1] - az
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+    gap = Math.min(gap, Math.hypot(ax + dx * t - x, az + dz * t - z) - 0.7)
+  }
+  return Math.min(1, Math.max(0, gap / 0.8))
+}
+
 export const PLAZA_LAMPS = [0.5, 1.6, 2.5, 3.65, 4.6, 5.6].map((a) => [ZONES.spawn.x + Math.cos(a) * 10, ZONES.spawn.z + Math.sin(a) * 10])
 
 // Lantern posts every so often along the wilderness trails.

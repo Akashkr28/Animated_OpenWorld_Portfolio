@@ -14,6 +14,8 @@ export const world = {
   uWet: { value: 0 },
   uWind: { value: 0.2 },
   uWindDir: { value: new Vector2(0.8, 0.6) },
+  uBlown: { value: new Vector2() }, // how far the wind has carried things so far. Add this up, never multiply wind by time: a change in the wind would throw everything sideways
+  uGale: { value: 0 }, // a winter storm, 0 to 1
   uFlash: { value: 0 },
   uFocus: { value: 7.6 }, // camera-to-character distance
   uFogNear: { value: 90 },
@@ -88,16 +90,17 @@ export function addSway(material, strength = 0.05) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = world.uTime
     shader.uniforms.uWind = world.uWind
+    shader.uniforms.uGale = world.uGale
     shader.uniforms.uWindDir = world.uWindDir
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind;\nuniform vec2 uWindDir;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind, uGale;\nuniform vec2 uWindDir;')
       .replace('#include <project_vertex>', `
         vec3 root = instanceMatrix[3].xyz;
         // Shrinks away right in front of the lens, where a tuft would fill the screen.
         transformed *= smoothstep(1.4, 4.0, distance(root, cameraPosition));
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         float front = sin(dot(root.xz, uWindDir) * 0.05 - uTime * 1.7) * 0.5 + 0.5;
-        float gust = uWind * (0.3 + front * front * 1.5);
+        float gust = uWind * (0.3 + front * front * 1.5) + uGale * (0.15 + front * 0.3);
         float bend = transformed.y * transformed.y * ${strength.toFixed(4)};
         float flutter = sin(uTime * 7.0 + root.x + transformed.y * 2.0 + transformed.x * 3.0);
         mvPosition.xz += uWindDir * bend * (gust * 2.4 + sin(uTime * 1.3 + root.z) * 0.2);
@@ -116,11 +119,12 @@ export function addTreeSway(material, strength = 0.05) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = world.uTime
     shader.uniforms.uWind = world.uWind
+    shader.uniforms.uGale = world.uGale
     shader.uniforms.uWindDir = world.uWindDir
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aWind;
-        uniform float uTime, uWind;
+        uniform float uTime, uWind, uGale;
         uniform vec2 uWindDir;
         varying float vLeaf, vTip;`)
       .replace('#include <project_vertex>', `
@@ -131,7 +135,11 @@ export function addTreeSway(material, strength = 0.05) {
         float front = sin(dot(root.xz, uWindDir) * 0.05 - uTime * 1.7) * 0.5 + 0.5;
         float gust = uWind * (0.3 + front * front * 1.5);
         float bend = transformed.y * transformed.y * ${strength.toFixed(4)};
-        mvPosition.xz += uWindDir * bend * (gust * 2.4 + sin(uTime * 1.3 + root.z) * 0.2);
+        // A blizzard holds the whole tree over, heaving further with each gust and never standing straight.
+        float over = bend * (gust * 2.4 + sin(uTime * 1.3 + root.z) * 0.2 + uGale * (5.6 + front * 5.2 + sin(uTime * 2.7 + root.x) * 0.7));
+        mvPosition.xz += uWindDir * over;
+        mvPosition.y -= over * over / max(transformed.y * 2.0, 1.0);
+        gust += uGale * 0.55;
 
         float beat = abs(aWind.y) * 6.283 + root.x * 0.7 + root.z * 0.4;
         float swing = sin(uTime * (1.5 + abs(aWind.y) * 0.9) + beat);

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heights, mulberry32, SEG, slopeAt, SPAN, WALKWAYS } from './heightfield'
-import { CAMP, HOUSE, PATHS, PORCH, RIVER, SOCIAL, ZONES } from './layout'
+import { CAMP, fromMill, HOUSE, MILL, PATHS, PORCH, RIVER, SOCIAL, ZONES } from './layout'
 import { env } from './environment'
 import { isTouchDevice } from '../../lib/device'
 
@@ -63,6 +63,13 @@ const map = (() => {
     const t = k / STEPS
     c.strokeStyle = `rgb(${255 * (1 - t * 0.97)},${255 * (0.35 + t * 0.65)},0)`
     line(door, 1.45 - t * 0.75)
+  }
+  // The miller's own way from the path to the door.
+  const walk = MILL.walk.map(([x, z]) => { const [a, b] = fromMill(x, z); return { x: a, z: b } })
+  for (let k = 1; k <= STEPS; k++) {
+    const t = k / STEPS
+    c.strokeStyle = `rgb(${255 * (1 - t * 0.75)},${255 * t * 0.7},0)`
+    line(walk, 1.25 - t * 0.8)
   }
   // Bridges and piers stay clear, with the snow ramping away on every side of the deck.
   c.lineCap = 'butt'

@@ -5,8 +5,10 @@ import { player } from '../player/playerState'
 import { cabinUniforms, LIGHT } from '../zones/cabin/materials'
 import { env } from './environment'
 import { CAMP_GLSL } from './campfire'
-import { COVER_GLSL, coverUniforms, STEEP } from './snowCover'
+import { COVER_GLSL, coverUniforms, STEEP, YARD_GLSL } from './snowCover'
 import { SNOW_GLSL } from './textures'
+import { TRODDEN_GLSL } from './trodden'
+import { groundUniforms } from './ground'
 import { world } from './uniforms'
 
 // Two sheets of snow that travel with the visitor: a fine one close by, and a coarse one around it
@@ -21,7 +23,7 @@ function sheet({ size, cell }, inner) {
   const n = Math.round(size / cell)
   const geometry = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
   const uAt = { value: new THREE.Vector2() }
-  const uniforms = { ...cabinUniforms, ...coverUniforms, uAt, uWindDir: world.uWindDir, uMoonDir: world.uMoonDir }
+  const uniforms = { ...cabinUniforms, ...coverUniforms, uAt, uWindDir: world.uWindDir, uBlown: world.uBlown, uGale: world.uGale, uMoonDir: world.uMoonDir, uPaths: groundUniforms.uPaths }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.66, color: '#ccd5e6' })
   const fade = (size / 2).toFixed(1), hole = inner ? (inner.size / 2 - 1.5).toFixed(1) : null
   material.customProgramCacheKey = () => `snow-ground-${size}`
@@ -58,14 +60,19 @@ function sheet({ size, cell }, inner) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uSnow;
-        uniform vec2 uWindDir;
+        uniform vec2 uWindDir, uBlown;
+        uniform float uGale;
         uniform vec3 uMoonDir;
+        uniform sampler2D uPaths;
         varying vec3 vOn;
         varying float vDeep;
         float glint = 0.0;
         ${LIGHT}
         ${CAMP_GLSL}
-        ${SNOW_GLSL}`)
+        ${SNOW_GLSL}
+        ${YARD_GLSL}
+        ${TRODDEN_GLSL}
+        float trod = 0.0;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Edges crumble away instead of ending in a line.
         if (vDeep < 0.02 + texture2D(uSnowMap, vOn.xz / 0.7).b * 0.05) discard;`)
@@ -80,15 +87,28 @@ function sheet({ size, cell }, inner) {
         // A sine leaning downwind: a long gentle rise, then a quicker fall.
         float slope = cos(wave + 0.55 * sin(wave));
         lean_ = lean_ * 0.85 + vec2(0.83, 0.55) * slope * 0.2 * patchy * (1.0 - smoothstep(0.025, 0.09, pixel));
+        // Paths are trodden. The same surface is on the ground below, for wherever this sheet runs thin.
+        vec3 trodColour;
+        vec2 trodLean;
+        float trodRough;
+        trod = trodden(vOn.xz, pixel, trodColour, trodLean, trodRough) * uSnow;
+        lean_ = mix(lean_, trodLean, trod);
+        roughnessFactor = mix(roughnessFactor, trodRough, trod);
         upW = normalize(upW + vec3(lean_.x, 0.0, lean_.y));
         normal = normalize((viewMatrix * vec4(upW, 0.0)).xyz);
         vec3 eyeW = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
-        glint = snowSparkle(vOn, eyeW, pixel);
-        diffuseColor.rgb *= pit;`)
+        glint = snowSparkle(vOn, eyeW, pixel) * (1.0 - trod * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb * pit, trodColour, trod);
+        if (uGale > 0.01) {
+          // In a blizzard loose snow streams low over the ground in long ribbons.
+          vec2 flow = vOn.xz - uBlown * 13.0, runs = vec2(dot(flow, uWindDir) / 9.0, dot(flow, vec2(-uWindDir.y, uWindDir.x)) / 1.7);
+          float ribbon = smoothstep(0.46, 0.68, texture2D(uSnowMap, runs * 0.5).b * 0.65 + texture2D(uSnowMap, runs * vec2(0.9, 1.7) + 0.4).b * 0.35);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), ribbon * uGale * 0.7 * (1.0 - trod));
+        }`)
       .replace('#include <opaque_fragment>', `
         vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float bright = dot(lit, vec3(0.333)), thin = exp(-vDeep * 16.0);
-        outgoingLight += vec3(0.1, 0.32, 0.85) * thin * bright * 0.3 + vec3(0.9, 0.96, 1.0) * glint * (bright * 5.0 + 0.04);
+        outgoingLight += vec3(0.1, 0.32, 0.85) * thin * bright * 0.3 * (1.0 - trod) + vec3(0.9, 0.96, 1.0) * glint * (bright * 5.0 + 0.04);
         vec3 warm = campLight(vOn, upW);
         outgoingLight = besideLamp(outgoingLight, warm) + diffuseColor.rgb * warm;
         vec3 toHouse = vOn - uHouse;

@@ -4,14 +4,14 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import SharedShader from './SharedShader'
 import { env } from './environment'
-import { HOUSE, insideHouse, porchHeight } from './layout'
+import { HOUSE } from './layout'
 import { heightAt, mulberry32 } from './heightfield'
 import { world } from './uniforms'
 import { player } from '../player/playerState'
 import { PORCH_ROOF, ROOF } from '../zones/cabin/cabin'
 
-const RAIN_BOX = 46
-const EAVES = 0.7 // rain and ripples stop this far out from the walls
+const RAIN_BOX = 34
+const SLANT = 19 // metres a second sideways in a full wind
 // Rain and snow stop at the cabin's roofs, wherever they'd meet the slope. Each roof is
 // [centre x, half its length, half its width, ridge height] and how steeply it falls.
 const roofs = [ROOF, PORCH_ROOF].map((r) => {
@@ -29,7 +29,7 @@ const SHELTER = /* glsl */ `
 function Rain({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uSpring: world.uSpring, uAutumn: world.uAutumn,
+    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uBlown: world.uBlown,
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(3)
@@ -65,41 +65,47 @@ function Rain({ count }) {
         transparent depthWrite={false} side={THREE.DoubleSide} uniforms={uniforms}
         vertexShader={/* glsl */ `
           uniform float uTime, uWind;
-          uniform vec2 uWindDir;
+          uniform vec2 uWindDir, uBlown;
           uniform vec3 uCenter;
           attribute vec3 aSeed;
           attribute vec2 aCorner;
-          varying float vTail;
+          varying float vTail, vSide, vFade;
           ${SHELTER}
           void main() {
             const float box = ${RAIN_BOX.toFixed(1)};
-            vec2 drift = uWindDir * uWind * 11.0;
-            vec3 velocity = vec3(drift.x, -(34.0 + aSeed.z * 12.0), drift.y);
-            vec3 p = aSeed * box + velocity * uTime;
+            float fall = 25.0 + aSeed.z * 9.0;
+            vec3 velocity = vec3(uWindDir.x * uWind * ${SLANT.toFixed(1)}, -fall, uWindDir.y * uWind * ${SLANT.toFixed(1)});
+            vec3 p = aSeed * box + vec3(uBlown.x * ${SLANT.toFixed(1)}, -fall * uTime, uBlown.y * ${SLANT.toFixed(1)});
             // Wraps every drop into a box that travels with the player.
             p = mod(p - uCenter, box) - box * 0.5 + uCenter + vec3(0.0, 10.0, 0.0);
 
             // The roof keeps the rain out of the house.
             if (sheltered(p) > 0.5) {
-              vTail = 0.0;
+              vTail = vSide = vFade = 0.0;
               gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
               return;
             }
 
             // A thin ribbon between head and tail, widened in screen space.
             vec4 head = projectionMatrix * viewMatrix * vec4(p, 1.0);
-            vec4 tail = projectionMatrix * viewMatrix * vec4(p - velocity * 0.045, 1.0);
+            vec4 tail = projectionMatrix * viewMatrix * vec4(p - velocity * (0.014 + aSeed.x * 0.009), 1.0);
             vec2 dir = normalize(tail.xy / max(tail.w, 0.01) - head.xy / max(head.w, 0.01) + 0.0001);
             vec4 at = mix(head, tail, aCorner.y);
-            at.xy += vec2(-dir.y, dir.x) * aCorner.x * 0.0025 * at.w;
+            // A few millimetres wide, but never thinner than the screen can draw. It fades instead.
+            float wide = max(0.0045, 0.0011 * at.w);
+            at.xy += vec2(-dir.y, dir.x * 1.6) * aCorner.x * wide;
             vTail = aCorner.y;
+            vSide = aCorner.x;
+            vFade = smoothstep(1.2, 4.0, head.w) * (1.0 - smoothstep(15.0, 25.0, head.w) * 0.75) * (0.55 + aSeed.y * 0.45);
             gl_Position = at;
           }`}
         fragmentShader={/* glsl */ `
           uniform float uRain, uNight;
-          varying float vTail;
+          varying float vTail, vSide, vFade;
           void main() {
-            gl_FragColor = vec4(vec3(0.86, 0.91, 1.0) * (1.0 - uNight * 0.3), (0.68 - vTail * 0.54) * min(uRain * 1.6, 1.0));
+            // Water, not wire: clear at the edges and both ends, and never more than a third solid.
+            float shape = (1.0 - vSide * vSide) * smoothstep(0.0, 0.18, vTail) * (1.0 - vTail * vTail);
+            gl_FragColor = vec4(vec3(0.74, 0.8, 0.88) * (1.0 - uNight * 0.45), shape * vFade * 0.5 * min(uRain * 1.7, 1.0));
           }`}
       />
     </mesh>
@@ -111,7 +117,7 @@ function Rain({ count }) {
 function Snow({ count }) {
   const points = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uNight: world.uNight,
+    uTime: world.uTime, uBlown: world.uBlown, uNight: world.uNight,
     uCenter: { value: new THREE.Vector3() }, uAmount: { value: 0 }, uPixels: { value: 600 },
   }), [])
   const geometry = useMemo(() => {
@@ -140,8 +146,8 @@ function Snow({ count }) {
       <SharedShader
         transparent depthWrite={false} uniforms={uniforms}
         vertexShader={/* glsl */ `
-          uniform float uTime, uWind, uPixels, uAmount;
-          uniform vec2 uWindDir;
+          uniform float uTime, uPixels, uAmount;
+          uniform vec2 uBlown;
           uniform vec3 uCenter;
           attribute vec3 aSeed;
           attribute vec2 aKind;
@@ -150,10 +156,10 @@ function Snow({ count }) {
           void main() {
             const float box = 34.0;
             float big = pow(aKind.x, 5.0);
-            vec2 drift = uWindDir * (0.6 + uWind * 3.5) * mix(1.15, 0.85, big);
+            vec2 drift = (uBlown * 5.0 + vec2(0.32, 0.2) * uTime) * mix(1.15, 0.85, big);
             // Fall speed must not depend on the starting height, or flakes bunch into layers over time.
             float speed = mix(0.7, 1.9, big) + aKind.y * 0.75;
-            vec3 p = aSeed * box + vec3(drift.x, -speed, drift.y) * uTime;
+            vec3 p = aSeed * box + vec3(drift.x, -speed * uTime, drift.y);
             float flutter = mix(0.75, 0.3, big);
             p.x += sin(uTime * (0.6 + aKind.y * 0.8) + aSeed.z * 30.0) * flutter;
             p.z += cos(uTime * (0.5 + aKind.x * 0.7) + aSeed.x * 30.0) * flutter;
@@ -180,42 +186,72 @@ function Snow({ count }) {
   )
 }
 
-const dummy = new THREE.Object3D()
-
-function Splashes({ count = 110 }) {
+// A winter storm. Snow comes in flat and fast, drawn as streaks, thick enough to hide the way ahead.
+const DRIVE = 21 // metres a second in a full wind
+function Blizzard({ count }) {
   const mesh = useRef()
-  const drops = useMemo(() => Array.from({ length: count }, () => ({ x: 0, y: -50, z: 0, age: 1, life: 0.4 })), [count])
-
-  useFrame((_, dt) => {
-    // Snow doesn't splash.
-    const rain = env.rain * (1 - env.seasonMix.winter)
-    // As many as there are drops still falling, so the last ring goes with the last of the rain.
-    const active = Math.round(count * Math.min(1, rain * 1.1) * Math.min(1, rain * 2.5))
-    mesh.current.visible = active > 0 || drops.some((d) => d.age < 1)
-    if (!mesh.current.visible) return
-    drops.forEach((d, i) => {
-      d.age += dt / d.life
-      if (d.age >= 1 && i < active && Math.random() < 0.85) {
-        d.x = player.position.x + (Math.random() - 0.5) * 34
-        d.z = player.position.z + (Math.random() - 0.5) * 34
-        d.y = insideHouse(d.x, d.z, EAVES) || porchHeight(d.x, d.z) ? -50 : Math.max(heightAt(d.x, d.z), 0) + 0.06
-        d.age = 0
-        d.life = 0.26 + Math.random() * 0.2
-      }
-      dummy.position.set(d.x, d.y, d.z)
-      dummy.rotation.set(-Math.PI / 2, 0, 0)
-      dummy.scale.setScalar(d.age >= 1 ? 0 : 0.1 + d.age * 0.38)
-      dummy.updateMatrix()
-      mesh.current.setMatrixAt(i, dummy.matrix)
-    })
-    mesh.current.instanceMatrix.needsUpdate = true
+  const uniforms = useMemo(() => ({ uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uBlown: world.uBlown, uNight: world.uNight, uGale: world.uGale, uCenter: { value: new THREE.Vector3() } }), [])
+  const geometry = useMemo(() => {
+    const rand = mulberry32(29), seeds = new Float32Array(count * 16), corners = new Float32Array(count * 8), index = []
+    for (let i = 0; i < count; i++) {
+      const s = [rand(), rand(), rand(), rand()], v = i * 4
+      ;[[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach((c, k) => { seeds.set(s, (v + k) * 4); corners.set(c, (v + k) * 2) })
+      index.push(v, v + 1, v + 2, v, v + 2, v + 3)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 12), 3))
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4))
+    g.setAttribute('aCorner', new THREE.BufferAttribute(corners, 2))
+    g.setIndex(index)
+    return g
+  }, [count])
+  useFrame(() => {
+    uniforms.uCenter.value.copy(player.position)
+    mesh.current.visible = env.gale > 0.01
+    geometry.setDrawRange(0, Math.floor(count * Math.min(1, env.gale * 1.1)) * 6)
   })
-
   return (
-    <instancedMesh ref={mesh} args={[null, null, count]} frustumCulled={false}>
-      <ringGeometry args={[0.86, 1, 16]} />
-      <meshBasicMaterial color="#dfeaf5" transparent opacity={0.3} depthWrite={false} fog={false} />
-    </instancedMesh>
+    <mesh ref={mesh} layers={NOT_REFLECTED} geometry={geometry} visible={false} frustumCulled={false} renderOrder={6}>
+      <SharedShader
+        transparent depthWrite={false} side={THREE.DoubleSide} uniforms={uniforms}
+        vertexShader={/* glsl */ `
+          uniform float uTime, uWind;
+          uniform vec2 uWindDir, uBlown;
+          uniform vec3 uCenter;
+          attribute vec4 aSeed;
+          attribute vec2 aCorner;
+          varying vec2 vAt;
+          varying float vFade;
+          ${SHELTER}
+          void main() {
+            const float box = 30.0;
+            float quick = 0.75 + aSeed.w * 0.5, big = aSeed.w * aSeed.w * aSeed.w;
+            vec3 p = aSeed.xyz * box + vec3(uBlown.x * ${DRIVE.toFixed(1)} * quick, -uTime * (2.2 + fract(aSeed.w * 7.3) * 2.4), uBlown.y * ${DRIVE.toFixed(1)} * quick);
+            // Its fall can't depend on where it started, or it all bunches into one layer. Gusts lift and drop it in waves as it comes.
+            float wave = dot(p.xz, uWindDir) * 0.22 - uTime * 1.1 + aSeed.z * 5.0;
+            p.y += sin(wave) * 0.9;
+            p = mod(p - uCenter, box) - box * 0.5 + uCenter + vec3(0.0, 6.0, 0.0);
+            float speed = (0.35 + uWind) * ${DRIVE.toFixed(1)} * quick;
+            vec3 way = vec3(uWindDir.x * speed, -3.4 + cos(wave) * 3.0, uWindDir.y * speed);
+            vec4 head = projectionMatrix * viewMatrix * vec4(p, 1.0), tail = projectionMatrix * viewMatrix * vec4(p - way * (0.008 + aSeed.x * 0.014), 1.0);
+            vFade = head.w < 1.0 || tail.w < 1.0 || sheltered(p) > 0.5 ? 0.0 : smoothstep(1.5, 5.0, head.w) * (0.5 + big * 0.5);
+            if (vFade <= 0.0) { vAt = vec2(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            vec2 dir = normalize(tail.xy / tail.w - head.xy / head.w + 0.0001);
+            vec4 at = mix(head, tail, aCorner.y);
+            at.xy += vec2(-dir.y, dir.x * 1.6) * aCorner.x * max(0.011 + big * 0.03, 0.0014 * at.w);
+            vAt = aCorner;
+            gl_Position = at;
+          }`}
+        fragmentShader={/* glsl */ `
+          uniform float uNight, uGale;
+          varying vec2 vAt;
+          varying float vFade;
+          void main() {
+            float a = (1.0 - vAt.x * vAt.x) * smoothstep(0.0, 0.2, vAt.y) * (1.0 - smoothstep(0.35, 1.0, vAt.y)) * vFade * uGale;
+            gl_FragColor = vec4(vec3(0.97, 0.99, 1.04) * (1.0 - uNight * 0.55), a * 0.85);
+          }`}
+      />
+    </mesh>
   )
 }
 
@@ -251,7 +287,7 @@ function Lightning() {
 function WindParticles({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight,
+    uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uBlown: world.uBlown, uSpring: world.uSpring, uAutumn: world.uAutumn,
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(17)
@@ -286,7 +322,7 @@ function WindParticles({ count }) {
         transparent depthWrite={false} side={THREE.DoubleSide} uniforms={uniforms}
         vertexShader={/* glsl */ `
           uniform float uTime, uWind;
-          uniform vec2 uWindDir;
+          uniform vec2 uWindDir, uBlown;
           uniform vec3 uCenter;
           attribute vec4 aSeed;
           attribute vec2 aCorner;
@@ -295,9 +331,8 @@ function WindParticles({ count }) {
           varying float vFade;
           void main() {
             const float box = 56.0;
-            float speed = (3.0 + uWind * 15.0) * (0.7 + aSeed.w * 0.6);
             vec3 w = vec3(uWindDir.x, 0.0, uWindDir.y);
-            vec3 p = aSeed.xyz * vec3(box, 11.0, box) + w * uTime * speed;
+            vec3 p = aSeed.xyz * vec3(box, 11.0, box) + vec3(uBlown.x, 0.0, uBlown.y) * 20.0 * (0.7 + aSeed.w * 0.6);
             p.y += sin(uTime * 1.3 + aSeed.x * 20.0) * 0.8;
             p.xz += vec2(-w.z, w.x) * sin(uTime * 0.9 + aSeed.y * 20.0) * 1.7;
             p = vec3(mod(p.x - uCenter.x, box) - box * 0.5 + uCenter.x, mod(p.y, 11.0) + uCenter.y + 0.3, mod(p.z - uCenter.z, box) - box * 0.5 + uCenter.z);
@@ -429,9 +464,9 @@ function Fireflies({ count = 640 }) {
 export default function Weather({ detail }) {
   return (
     <>
-      <Rain count={detail ? 6500 : 2600} />
+      <Rain count={detail ? 9000 : 3600} />
       <Snow count={detail ? 8000 : 3000} />
-      <Splashes />
+      <Blizzard count={detail ? 9000 : 3200} />
       <Lightning />
       <WindParticles count={detail ? 110 : 60} />
       <Rainbow />

@@ -45,9 +45,11 @@ Don't create a new material or download a texture when one of these fits.
 | Window glass | `glass` in `cabin/materials.js` |
 | Lanterns | `lanternBody` in `cabin/cabin.js`, with the flame and glass from `lamps/flame.js`. Every lantern is this one, scaled. No halo sprites. |
 | Lit windows and other glowing shapes | `bulb` or `shaped` in `world/glow.js` |
+| Cracked plaster over brick | `plaster` in `cabin/materials.js` (shader in `mill/plaster.js`), as on the windmill |
+| Mossy stone | Any stone colour in `mesher`'s extra colours with a paint value above 0, which says how mossy it is |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/` and `zones/journey/` (carved stones) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -84,6 +86,14 @@ Good to know:
 - `env.seasonMix` holds all four seasons and always adds up to 1. A change takes `SEASON_SECONDS`, and the maps fade over the
   same time. New seasonal things grow with `uSpring`, `uSummer`, `uAutumn` or `uSnow`, never switch on. Most live in
   `world/SeasonLife.jsx`. Map colours are `PALETTE` in `ui/Minimap.jsx`.
+- Anything the wind carries moves by `uBlown`, the distance blown so far. Multiplying wind by `uTime` throws everything
+  sideways whenever the wind changes. A flake's fall speed can't depend on its starting height, or they bunch into layers.
+- Fog and the blizzard are painted over the finished frame in `PostEffects.jsx` (`fogged`), from `env.murk` and `env.gale`.
+  Trees lean by `uGale`, not a stronger `uWind`, because wind also raises the waves.
+- Snowy paths come from `trodden` in `world/trodden.js`. The snow sheet and the ground below both call it, so they always match.
+- In winter the names on the weather menu change (`weatherLabel`): rain is Snowfall and a storm is a Blizzard.
+- The windmill's sails pass just outside its balcony. Lengthening them, widening the balcony or flattening `HUB.tilt` makes them hit.
+  Its yard is laid out in `MILL` in `world/layout.js`, which also keeps the grass and snow off it.
 - Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
 - Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.

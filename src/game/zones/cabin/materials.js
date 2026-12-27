@@ -8,6 +8,7 @@ import { life } from './life'
 import { AO_LAYER, METAL_MASK, SNOW_GLSL, snowMap, surfaces } from '../../world/textures'
 import { CAMP_GLSL, campfire } from '../../world/campfire'
 import { COVER_GLSL, coverUniforms } from '../../world/snowCover'
+import { PLASTER } from '../mill/plaster'
 import { MIRROR_GLSL, mirror } from '../../world/mirror'
 
 // None of the cabin's warm light comes from real lamps, which every material on the island would
@@ -114,7 +115,7 @@ const SURFACE = {
     uniform float uSnow, uWet, uMirrorOn;
     varying vec2 vUvs;
     varying vec3 vInfo;
-    float surfOpen, surfRough, surfFrost, surfMetal, soaking = 0.0;
+    float surfOpen, surfRough, surfFrost, surfMetal, soaking = 0.0, mossy = 0.0;
     vec2 surfTilt;`,
   color: /* glsl */ `
     surfOpen = 1.0; surfRough = -1.0; surfFrost = 0.0; surfMetal = 0.0; surfTilt = vec2(0.0);
@@ -141,6 +142,12 @@ const SURFACE = {
       if (layer == 4.0) {
         surfOpen = mask.b;
         surfTilt *= 1.35;
+      }
+      if (layer == 2.0 && paint > 0.0) {
+        // On stone, the paint value says how mossy it is. The moss itself settles further down, by which way each face looks.
+        float clumps = texture(uSurfDetail, vec3(vUvs * 0.31, 2.0)).b * 0.6 + data.b * 0.4;
+        mossy = smoothstep(0.62 - paint * 0.34, 0.78 - paint * 0.3, clumps);
+        diffuseColor.rgb = bare;
       }
       if (layer == 3.0) {
         surfOpen = mask.r;
@@ -177,6 +184,11 @@ const SURFACE = {
       vec3 n0 = normal;
       normal = lean(n0, vUvs, surfTilt);
       float up = (vec4(n0, 0.0) * viewMatrix).y;
+      if (mossy > 0.0) {
+        float grows = mossy * smoothstep(-0.25, 0.75, up + 0.25);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.135, 0.03) * (0.6 + 0.9 * surfOpen), grows * 0.88);
+        surfRough = mix(surfRough, 0.97, grows);
+      }
       surfFrost *= smoothstep(0.15, 0.7, up) * smoothstep(1.0, 2.8, distance(vAt + uHouse, uCampfire.xyz)); // no frost beside a fire
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.75, 0.88), surfFrost * 0.75);
       roughnessFactor = mix(surfRough, 0.55, surfFrost);
@@ -256,11 +268,12 @@ const BRICK = {
     surfRough = mix(0.62, 0.92, max(flaked, joint));`,
 }
 
-function lampLit(material, { snow = false, char = false, floats = false, brick = false } = {}) {
+function lampLit(material, { snow = false, char = false, floats = false, brick = false, plaster = false } = {}) {
   const kind = snow ? BLANKET : SURFACE
   // `vAt` is the place measured from the cabin, for its own light. `vUp` is the height above whatever
   // ground is directly below, then above the snow lying on it, so a prop shades properly anywhere.
-  material.customProgramCacheKey = () => `cabin-${snow}-${char}-${floats}-${brick}`
+  material.customProgramCacheKey = () => `cabin-${snow}-${char}-${floats}-${brick}-${plaster}`
+  const laid = brick || plaster, wall = plaster ? PLASTER : brick ? BRICK : null
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
@@ -271,10 +284,10 @@ function lampLit(material, { snow = false, char = false, floats = false, brick =
         uniform float uSnow;
         ${COVER_GLSL}
         ${snow ? 'attribute vec3 aDrop;\nattribute float aThick;\nvarying float vThick;\nattribute vec2 aUv;\nvarying vec2 vUvs;' : `attribute float aRim;\nvarying float vRim;\n${SURFACE.vertex}`}
-        ${brick ? 'attribute vec2 aBrick;\nvarying vec2 vBrick;' : ''}`)
+        ${laid ? 'attribute vec2 aBrick;\nvarying vec2 vBrick;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${snow ? 'transformed -= aDrop * (1.0 - uSnow);\nvThick = aThick * uSnow;\nvUvs = aUv;' : 'vRim = aRim;\nvUvs = aUv;\nvInfo = aInfo;'}
-        ${brick ? 'vBrick = aBrick;' : ''}
+        ${laid ? 'vBrick = aBrick;' : ''}
         vec4 cabinAt = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           cabinAt = instanceMatrix * cabinAt;
@@ -293,10 +306,11 @@ function lampLit(material, { snow = false, char = false, floats = false, brick =
         ${CAMP_GLSL}
         ${kind.head}
         ${char ? 'uniform sampler2D uSnowMap;\nuniform float uTime, uHeat;\nfloat burnt = 0.0;' : ''}
-        ${brick ? 'uniform sampler2D uSnowMap;\nvarying vec2 vBrick;' : ''}`)
+        ${laid ? 'uniform sampler2D uSnowMap;\nvarying vec2 vBrick;' : ''}
+        ${wall?.head ?? ''}`)
       .replace('void main() {', `${LEAN}\nvoid main() {`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${kind.color}\n${char ? CHAR.color : ''}\n${brick ? BRICK.color : ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind.normal}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${kind.color}\n${char ? CHAR.color : ''}\n${wall?.color ?? ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind.normal}\n${wall?.normal ?? ''}`)
       .replace('#include <aomap_fragment>', snow ? '' : `
         reflectedLight.indirectDiffuse *= surfOpen;
         reflectedLight.directDiffuse *= mix(1.0, surfOpen, 0.5);`)
@@ -311,7 +325,8 @@ function lampLit(material, { snow = false, char = false, floats = false, brick =
         outgoingLight += diffuseColor.rgb * cabinLight(vAt, faces)${snow ? '' : ' * (1.0 - surfMetal * 0.7)'};
         outgoingLight += diffuseColor.rgb * campLight(vAt + uHouse, faces);
         ${char ? CHAR.light : ''}
-        ${brick ? '// Moonlight thrown back up by the snow, or the side facing the path would be lost in the dark.\n        outgoingLight += diffuseColor.rgb * vec3(0.17, 0.23, 0.44) * uNight * mix(0.4, 1.0, uSnow) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 11.0, vUp.x)));' : ''}
+        ${wall?.light ?? ''}
+        ${laid ? '// Moonlight thrown back up by the snow, or the side facing the path would be lost in the dark.\n        outgoingLight += diffuseColor.rgb * vec3(0.17, 0.23, 0.44) * uNight * mix(0.4, 1.0, uSnow) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 11.0, vUp.x)));' : ''}
         ${snow ? BLANKET.light : ''}
         // The lit snow bounces a little warmth back up the walls.
         outgoingLight += diffuseColor.rgb * vec3(1.0, 0.55, 0.24) * uLit * uFire * 0.13 * (1.0 - smoothstep(0.2, 3.4, vAt.y)) * (1.0 - smoothstep(0.2, 1.5, wall));
@@ -333,6 +348,8 @@ export const charred = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.9, 
 export const afloat = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.74, vertexColors: true, flatShading: true, defines: { STANDARD: '', AFLOAT: '' } }), { floats: true })
 // Smooth curved walls of painted brick. Needs an `aBrick` attribute, and normals of its own.
 export const paintedBrick = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true }), { brick: true })
+// The windmill's walls: old lime plaster that has cracked and dropped off the brick. Also needs `aBrick`.
+export const plaster = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }), { plaster: true })
 export const snow = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.6, color: '#e6ecfa', side: THREE.DoubleSide }), { snow: true })
 // Icicles bend whatever is behind them. Real refraction would mean drawing the whole island twice,
 // so they look it up in the same picture of the surroundings that the robot reflects.

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
 import { distToEdge, distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
-import { CAMP, insideHouse, nearSocial, porchHeight } from './layout'
+import { CAMP, insideHouse, nearSocial, porchHeight, millGrass } from './layout'
 import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
@@ -155,12 +155,14 @@ function growth(x, z, h, nearEdge) {
   if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || porchHeight(x - 0.15, z) > 0 || nearWalkway(x, z).gap < 0.15) return 0
   const size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h)
   if (!nearEdge) return nearSocial(x, z, 0.3) ? 0 : size
+  const mill = millGrass(x, z)
+  if (mill === 0) return 0
   const river = distToRiver(x, z), wet = smoothstep(1, 2.2, river)
   if (river < 1) return 0
   const path = distToPath(x, z), zone = distToZone(x, z)
   const lawn = path < 2 || zone < 0 || nearSocial(x, z, 0.3) ? 0 : smoothstep(2, 3.4, path) * smoothstep(0, 1.4, zone)
   const verge = smoothstep(-0.12, 1.1, distToEdge(x, z)) * (Math.hypot(CAMP.x - x, CAMP.z - z) > 3 ? 1 : 0)
-  return lawn >= verge * 0.85 ? size * lawn * wet : -size * verge * 0.85 * wet
+  return lawn >= verge * 0.85 ? size * lawn * wet * mill : -size * verge * 0.85 * wet * mill
 }
 
 function useField(dense) {

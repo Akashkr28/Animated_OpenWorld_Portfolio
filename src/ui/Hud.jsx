@@ -10,7 +10,7 @@ import { ResumeButton } from './panels/content'
 import { Download, Gem, Layout, MapIcon, phaseIcon, SEASON_ICONS, SoundOff, SoundOn, WEATHER_ICONS } from './icons'
 import { input, interact } from '../game/player/input'
 import { discoveries, milestones, profile, zoneText } from '../data/portfolio'
-import { SEASON_ORDER, SEASONS, setSeason, setWeather, skipToTime, TIMES, WEATHER, WEATHER_ORDER } from '../game/world/environment'
+import { SEASON_ORDER, SEASONS, setSeason, setWeather, skipToTime, TIMES, WEATHER_ORDER, weatherLabel } from '../game/world/environment'
 import { robot, setMuted, sfx } from '../lib/audio'
 import { keepBotInPlace, startVisit } from '../lib/visitors'
 import { useGameStore, ZONE_IDS } from '../store/useGameStore'
@@ -185,7 +185,7 @@ function WorldControls({ beside = false }) {
   const SeasonIcon = SEASON_ICONS[season]
   const options = picking === 'season'
     ? SEASON_ORDER.map((name) => [name, SEASONS[name].label, SEASON_ICONS[name], name === season])
-    : WEATHER_ORDER.map((name) => [name, WEATHER[name].label, WEATHER_ICONS[name], name === weather])
+    : WEATHER_ORDER.map((name) => [name, weatherLabel(name, season), WEATHER_ICONS[name], name === weather])
   const row = 'flex w-full items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-cream/10'
   return (
     <div ref={box} className="hud relative z-20 w-36 rounded-2xl p-1.5 text-xs sm:w-44 sm:text-sm">
@@ -194,9 +194,9 @@ function WorldControls({ beside = false }) {
         <span className="font-display font-bold tabular-nums">{clock}</span>
         <span className="ml-auto text-cream/70">{phase}</span>
       </button>
-      <button type="button" onClick={() => setPicking(picking === 'weather' ? null : 'weather')} onPointerEnter={tick} aria-expanded={picking === 'weather'} aria-label={`Weather is ${WEATHER[weather].label}. Change weather`} className={`${row} bg-cream/8`}>
+      <button type="button" onClick={() => setPicking(picking === 'weather' ? null : 'weather')} onPointerEnter={tick} aria-expanded={picking === 'weather'} aria-label={`Weather is ${weatherLabel(weather, season)}. Change weather`} className={`${row} bg-cream/8`}>
         <WeatherIcon className="size-4 text-lagoon" />
-        <span className="font-semibold">{WEATHER[weather].label}</span>
+        <span className="font-semibold">{weatherLabel(weather, season)}</span>
         <span aria-hidden="true" className={`ml-auto text-cream/60 transition-transform ${picking === 'weather' ? 'rotate-180' : ''}`}>▾</span>
       </button>
       <button type="button" onClick={() => setPicking(picking === 'season' ? null : 'season')} onPointerEnter={tick} aria-expanded={picking === 'season'} aria-label={`Season is ${SEASONS[season].label}. Change season`} className={`${row} mt-1 bg-cream/8`}>

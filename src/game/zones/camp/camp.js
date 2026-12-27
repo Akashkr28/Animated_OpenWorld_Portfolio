@@ -39,7 +39,7 @@ function wall(x, a, s, side, out) {
 }
 
 // Cloth has two faces a finger's width apart, joined round the edge, so it's never paper thin.
-class Cloth {
+export class Cloth {
   positions = []; uvs = []; edges = []; colors = []; seams = []; index = []
 
   sheet(nu, nv, place, { color, trim = color, thick = 0.014, size, seams = 1, away }) {

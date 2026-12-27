@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heightAt, smoothstep, SPAN, TRAIL_LAMPS } from './heightfield'
-import { landmark, PATHS, PLAZA_LAMPS, SOCIAL, socialLamps, TOWER, ZONES } from './layout'
+import { fromMill, landmark, MILL, PATHS, PLAZA_LAMPS, SOCIAL, socialLamps, TOWER, ZONES } from './layout'
 import { env } from './environment'
 import { world } from './uniforms'
 
@@ -27,7 +27,10 @@ export const ISLE_LAMP = { x: isle.x, z: isle.z, dir: [1, 0], power: 2.6, size: 
 // Beside the lighthouse door, on a bracket. Heights and distances are from the middle of its base.
 export const DOOR_LAMP = { x: TOWER.x, z: TOWER.z, dir: [0, 1], power: 0.8, size: 1.25, real: 0.45, local: [1.12, 2.3, 3.3] } // `real` dims its real light, being so near a wall
 DOOR_LAMP.head = [TOWER.x + DOOR_LAMP.local[0], heightAt(TOWER.x, TOWER.z) + DOOR_LAMP.local[1], TOWER.z + DOOR_LAMP.local[2]]
-export const LAMPS = [...LAMP_POSTS, ISLE_LAMP, DOOR_LAMP]
+// Under the windmill's balcony, beside its door. Measured in the mill's own frame.
+export const MILL_LAMP = { x: MILL.x, z: MILL.z, dir: [Math.sin(MILL.turn), Math.cos(MILL.turn)], power: 0.8, size: 1.15, real: 0.45, local: [-1.02, 2.24, 3.06] }
+{ const [x, z] = fromMill(MILL_LAMP.local[0], MILL_LAMP.local[2]); MILL_LAMP.head = [x, heightAt(MILL.x, MILL.z) + MILL_LAMP.local[1], z] }
+export const LAMPS = [...LAMP_POSTS, ISLE_LAMP, DOOR_LAMP, MILL_LAMP]
 
 const REACH = 8.2, CELLS = 512
 function nearestLamp() {
