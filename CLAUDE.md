@@ -43,9 +43,11 @@ Don't create a new material or download a texture when one of these fits.
 | Cloth | `canvas` in `camp/canvas.js`, with two-sided sheets from `Cloth` in `camp/camp.js` |
 | Icicles | `hangIcicles` with `straightEdge` in `cabin/snow.js`, wearing `ice` from `cabin/materials.js` |
 | Window glass | `glass` in `cabin/materials.js` |
-| Lamps and flames | `bulb` or `shaped` in `world/glow.js` |
+| Lanterns | `lanternBody` in `cabin/cabin.js`, with the flame and glass from `lamps/flame.js`. Every lantern is this one, scaled. No halo sprites. |
+| Lit windows and other glowing shapes | `bulb` or `shaped` in `world/glow.js` |
+| Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/` and `zones/bridges/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/` and `zones/lamps/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -53,6 +55,9 @@ Good to know:
   wood and contact shade work anywhere on the island with nothing to set.
 - Light from a fire or lamp away from the cabin goes in the shaders of what it falls on. `campLight` in
   `world/campfire.js` shows how: snow, ground, rocks, props and the robot all call it.
+- A new lamp goes in `LAMPS` in `world/lamps.js`. That alone gives it a flame, glass, a warm pool on snow,
+  ground, grass, rock and timber, a reflection if it's near water, and a turn at the real lights.
+- In shaders, clamp anything before `pow`. One negative turns the whole screen black through the bloom.
 - `timber` soaks itself dark near sea level when it stands in the sea. Use `afloat` for anything that
   rides on the water. `waveHeight` in `world/waves.js` gives the height of the waves you can see.
 - Foam and reflections of timber over water are worked out in the water's shader, from
@@ -79,7 +84,8 @@ listed in `public/textures/SOURCES.md`.
 
 ## Lighting and speed
 
-- Add no real-time lights. The three we have (sun or moon, sky, robot) are the limit. Fake the rest.
+- Add no real-time lights. The limit is what we have: sun or moon, sky, the robot, and three that move to
+  the lanterns nearest the visitor. Everything else is worked out in shaders.
 - Keep unlit colours at or below 1, or they blow out to pure white.
 - Merge a prop into one mesh per material. Instance anything that repeats.
 - Compare frame time before and after, and report it.

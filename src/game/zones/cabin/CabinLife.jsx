@@ -4,48 +4,25 @@ import * as THREE from 'three'
 import { mulberry32 } from '../../world/heightfield'
 import { HOUSE } from '../../world/layout'
 import { fullCover } from '../../world/snowCover'
-import { shaped } from '../../world/glow'
+import { NOT_REFLECTED } from '../../world/mirror'
+import { flame, flameGeometry, pane, paneGeometry } from '../lamps/flame'
 import { env } from '../../world/environment'
 import { world } from '../../world/uniforms'
 import { CHIMNEY, LANTERN, ROOF, W } from './cabin'
 import { ground, snow, timber } from './materials'
 import { life } from './life'
 
-function softDot() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 64
-  const ctx = canvas.getContext('2d'), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-  g.addColorStop(0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.25, 'rgba(255,255,255,.42)')
-  g.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, 64, 64)
-  return new THREE.CanvasTexture(canvas)
-}
-
-// Swings from its hook, carrying its own small halo with it.
+// Swings from its hook.
 export function Lantern({ geometry }) {
   const hook = useRef()
-  const halo = useRef()
-  const flame = useMemo(() => shaped(new THREE.MeshBasicMaterial({ color: '#ffb95e' })), [])
-  const texture = useMemo(softDot, [])
-  useEffect(() => () => { flame.dispose(); texture.dispose() }, [flame, texture])
-
-  useFrame(() => {
-    hook.current.rotation.set(life.sway[0], 0, life.sway[1])
-    flame.color.set('#ffb95e').multiplyScalar(0.65 + env.dark * life.lampPower * 0.2)
-    halo.current.material.opacity = env.dark * (0.16 + life.greet * 0.16)
-  })
-
+  useFrame(() => hook.current.rotation.set(life.sway[0], 0, life.sway[1]))
   return (
     <group ref={hook} position={LANTERN.hook}>
       <mesh geometry={geometry} material={timber} castShadow />
-      <mesh position-y={-LANTERN.drop} material={flame}>
-        <cylinderGeometry args={[0.092, 0.092, 0.27, 6]} />
-      </mesh>
-      <sprite ref={halo} position-y={-LANTERN.drop} scale={1.7}>
-        <spriteMaterial map={texture} color="#ffa84a" transparent depthWrite={false} blending={THREE.AdditiveBlending} />
-      </sprite>
+      <group position-y={-LANTERN.drop}>
+        <mesh geometry={flameGeometry} material={flame} renderOrder={3} frustumCulled={false} />
+        <mesh geometry={paneGeometry} material={pane} renderOrder={4} layers={NOT_REFLECTED} />
+      </group>
     </group>
   )
 }

@@ -4,8 +4,8 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import SharedShader from './SharedShader'
 import { env } from './environment'
-import { HOUSE, insideHouse, LANDMARKS, PLAZA_LAMPS, landmark, porchHeight } from './layout'
-import { heightAt, mulberry32, TRAIL_LAMPS } from './heightfield'
+import { HOUSE, insideHouse, LANDMARKS, porchHeight } from './layout'
+import { heightAt, mulberry32 } from './heightfield'
 import { world } from './uniforms'
 import { player } from '../player/playerState'
 import { PORCH_ROOF, ROOF } from '../zones/cabin/cabin'
@@ -361,53 +361,6 @@ function Rainbow() {
   )
 }
 
-const pointVertex = /* glsl */ `
-  uniform float uTime;
-  attribute float aSize, aPhase;
-  varying float vPulse;
-  void main() {
-    vPulse = 0.75 + 0.25 * sin(uTime * 3.0 + aPhase);
-    vec4 mv = viewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * 520.0 / max(-mv.z, 1.0);
-    gl_Position = projectionMatrix * mv;
-  }
-`
-
-// Soft halos around every lamp, which only appear after dark.
-function NightGlows() {
-  const geometry = useMemo(() => {
-    const spots = [
-      ...PLAZA_LAMPS.map(([x, z]) => [x, heightAt(x, z) + 2.75, z, 2.6]),
-      ...TRAIL_LAMPS.map(({ x, z, top }) => [x, top + 0.15, z, 2.3]),
-      [landmark('cove').x, heightAt(landmark('cove').x, landmark('cove').z) + 0.7, landmark('cove').z, 3.6],
-      [landmark('isle').x, heightAt(landmark('isle').x, landmark('isle').z) + 4.6, landmark('isle').z, 9],
-      [landmark('grove').x, heightAt(landmark('grove').x, landmark('grove').z) + 2, landmark('grove').z, 6],
-    ]
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap((s) => s.slice(0, 3)), 3))
-    g.setAttribute('aSize', new THREE.Float32BufferAttribute(spots.map((s) => s[3]), 1))
-    g.setAttribute('aPhase', new THREE.Float32BufferAttribute(spots.map((_, i) => i * 1.7), 1))
-    return g
-  }, [])
-  const uniforms = useMemo(() => ({ uTime: world.uTime, uNight: world.uNight, uRain: world.uRain }), [])
-  return (
-    <points geometry={geometry} frustumCulled={false}>
-      <SharedShader
-        transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uniforms} vertexShader={pointVertex}
-        fragmentShader={/* glsl */ `
-          uniform float uNight, uRain;
-          varying float vPulse;
-          void main() {
-            float r = length(gl_PointCoord - 0.5) * 2.0;
-            // Hollow in the middle, so the halo surrounds a lamp instead of washing over its shape.
-            float a = pow(max(1.0 - r, 0.0), 2.2) * mix(0.25, 1.0, smoothstep(0.0, 0.3, r)) * max(uNight, uRain * 0.6) * vPulse;
-            gl_FragColor = vec4(vec3(1.0, 0.6, 0.26) * a * 0.42, 1.0);
-          }`}
-      />
-    </points>
-  )
-}
-
 function Fireflies({ count = 160 }) {
   const geometry = useMemo(() => {
     const rand = mulberry32(77)
@@ -465,7 +418,6 @@ export default function Weather({ detail }) {
       <Lightning />
       <WindParticles count={detail ? 110 : 60} />
       <Rainbow />
-      <NightGlows />
       <Fireflies />
     </>
   )

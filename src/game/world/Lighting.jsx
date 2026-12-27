@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import SkyLight from './SkyLight'
 import { world } from './uniforms'
 import { env, updateEnvironment } from './environment'
+import { flicker, LAMPS } from './lamps'
 import { camera, player } from '../player/playerState'
 import { arrival } from '../Arrival'
 import { prefersReducedMotion } from '../../lib/device'
@@ -39,6 +40,26 @@ function followPlayer(light, dir) {
   light.target.position.copy(centre)
   light.position.copy(centre).addScaledVector(dir, SUN_DISTANCE)
   light.target.updateMatrixWorld()
+}
+
+// The three lanterns nearest the visitor also shine for real, on everything and with highlights. Each
+// fades to nothing as it drops out of the three, so nobody sees them change hands.
+const REAL = 3, order = LAMPS.map((lamp) => ({ lamp, d: 0 }))
+function LampLights() {
+  const lights = useRef([])
+  useFrame(() => {
+    const at = player.position
+    for (const o of order) o.d = Math.hypot(o.lamp.head[0] - at.x, o.lamp.head[2] - at.z)
+    order.sort((a, b) => a.d - b.d)
+    const next = Math.min(order[REAL].d, 30)
+    lights.current.forEach((light, i) => {
+      const { lamp, d } = order[i], share = 1 - THREE.MathUtils.smoothstep(d, next * 0.6, next)
+      // A little out from the flame, or the post beside it would burn white.
+      light.position.set(lamp.head[0] + lamp.dir[0] * 0.4, lamp.head[1] - 0.25, lamp.head[2] + lamp.dir[1] * 0.4)
+      light.intensity = player.indoors ? 0 : env.dark * share * lamp.power * (lamp.real ?? 1) * 3.2 * flicker(lamp.head[0], lamp.head[2], world.uTime.value)
+    })
+  })
+  return Array.from({ length: REAL }, (_, i) => <pointLight key={i} ref={(l) => { lights.current[i] = l }} color="#ff8526" intensity={0} distance={10} decay={2} />)
 }
 
 export default function Lighting({ shadows, skyLight }) {
@@ -97,6 +118,7 @@ export default function Lighting({ shadows, skyLight }) {
   return (
     <>
       {skyLight && <SkyLight />}
+      {shadows && <LampLights />}
       <fog attach="fog" args={['#ffe6c7', 42, 400]} />
       <hemisphereLight ref={hemi} />
       <pointLight ref={lantern} color="#a9dcff" distance={7} decay={2} />

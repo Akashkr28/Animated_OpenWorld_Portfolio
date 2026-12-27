@@ -1,37 +1,23 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
-import { heightAt, TRAIL_LAMPS, WALKWAYS } from '../world/heightfield'
+import { heightAt, WALKWAYS } from '../world/heightfield'
 import { landmark } from '../world/layout'
 import { env } from '../world/environment'
 import { world } from '../world/uniforms'
-import { bulb } from '../world/glow'
+import LanternTower from './lamps/LanternTower'
+import LampPosts from './lamps/LampPosts'
 import Campsite from './camp/Campsite'
 import Boat from './bridges/Boat'
 import Flag from './bridges/Flag'
 import Walkway from './bridges/Walkway'
 import { frames } from './bridges/frame'
 
-const dummy = new THREE.Object3D()
 const STONE = '#9a95a8'
 const WOOD = '#7a5038'
 
 const at = (id) => { const l = landmark(id); return [l.x, heightAt(l.x, l.z), l.z] }
-
-function Instanced({ items, color, children, castShadow = true, material }) {
-  const mesh = useRef()
-  useLayoutEffect(() => {
-    items.forEach((m, i) => mesh.current.setMatrixAt(i, m))
-    mesh.current.instanceMatrix.needsUpdate = true
-  }, [items])
-  return (
-    <instancedMesh ref={mesh} args={[null, null, items.length]} castShadow={castShadow} frustumCulled={false}>
-      {children}
-      {material ? <primitive object={material} attach="material" /> : <meshStandardMaterial roughness={0.85} color={color} flatShading />}
-    </instancedMesh>
-  )
-}
 
 function Windmill() {
   const [x, y, z] = at('windmill')
@@ -174,60 +160,6 @@ function Pier() {
   )
 }
 
-function Isle() {
-  const [x, y, z] = at('isle')
-  return (
-    <>
-      <group position={[x, y, z]}>
-        <mesh position-y={0.3}>
-          <cylinderGeometry args={[1.5, 1.8, 0.6, 6]} />
-          <meshStandardMaterial roughness={0.85} color={STONE} flatShading />
-        </mesh>
-        <mesh position-y={2} castShadow>
-          <cylinderGeometry args={[0.32, 0.5, 2.8, 6]} />
-          <meshStandardMaterial roughness={0.85} color="#aca7b8" flatShading />
-        </mesh>
-        <mesh position-y={3.9}>
-          <boxGeometry args={[1.3, 1.1, 1.3]} />
-          <primitive object={bulb('#ffb95e')} attach="material" />
-        </mesh>
-        <mesh position-y={4.95} castShadow>
-          <coneGeometry args={[1.5, 1, 4]} />
-          <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
-        </mesh>
-      </group>
-      <RigidBody type="fixed" colliders={false}>
-        <CylinderCollider args={[2.5, 1.5]} position={[x, y + 2.5, z]} />
-      </RigidBody>
-    </>
-  )
-}
-
-function TrailLanterns() {
-  const posts = useMemo(() => TRAIL_LAMPS.map(({ x, z, foot, top }) => {
-    dummy.position.set(x, (foot + top) / 2, z)
-    dummy.rotation.set(0, 0, 0, 'XYZ')
-    dummy.scale.set(0.1, top - foot, 0.1)
-    dummy.updateMatrix()
-    return dummy.matrix.clone()
-  }), [])
-  const heads = useMemo(() => TRAIL_LAMPS.map(({ x, z, top }) => {
-    dummy.position.set(x, top + 0.15, z)
-    dummy.scale.setScalar(0.27)
-    dummy.updateMatrix()
-    return dummy.matrix.clone()
-  }), [])
-  return (
-    <>
-      <Instanced items={posts} color="#2e2c5c"><boxGeometry /></Instanced>
-      <Instanced items={heads} material={bulb('#ffb45e')} castShadow={false}><boxGeometry /></Instanced>
-      <RigidBody type="fixed" colliders={false}>
-        {TRAIL_LAMPS.map(({ x, z, top }, i) => <CylinderCollider key={i} args={[1, 0.12]} position={[x, top - 0.9, z]} />)}
-      </RigidBody>
-    </>
-  )
-}
-
 export default function Landmarks() {
   return (
     <>
@@ -238,8 +170,8 @@ export default function Landmarks() {
       <Campsite />
       <Summit />
       <Pier />
-      <Isle />
-      <TrailLanterns />
+      <LanternTower />
+      <LampPosts />
     </>
   )
 }

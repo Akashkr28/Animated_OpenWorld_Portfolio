@@ -195,7 +195,8 @@ function terrainMaterial(far, core) {
         roughnessFactor = mix(roughnessFactor, 0.62, uSnow * above);
         roughnessFactor = mix(roughnessFactor, 0.35, uWet * (1.0 - uSnow));`)
       .replace('#include <opaque_fragment>', `
-        outgoingLight += diffuseColor.rgb * campLight(vRockAt, seasonWorldNormal(normal));
+        vec3 warm = campLight(vRockAt, seasonWorldNormal(normal));
+        outgoingLight = besideLamp(outgoingLight, warm) + diffuseColor.rgb * warm;
         outgoingLight += vec3(0.9, 0.96, 1.0) * groundGlint * (dot(reflectedLight.directDiffuse, vec3(1.7)) + 0.04);
         #include <opaque_fragment>`)
   }

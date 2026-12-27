@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { heightAt, mulberry32, nearWalkway, slopeAt, SPAN, TRAIL_LAMPS } from './heightfield'
-import { landmark, WATERFALL } from './layout'
+import { heightAt, mulberry32, nearWalkway, slopeAt, SPAN } from './heightfield'
+import { WATERFALL } from './layout'
 import { env } from './environment'
+import { LAMPS as ALL } from './lamps'
 import { campfire } from './campfire'
 import { rockGeometries } from '../zones/Yard'
 
@@ -133,11 +134,9 @@ export const ROCKS_GLSL = /* glsl */ `
 
 // Lamps close enough to the water to shine in it. The nearest few to the visitor are passed on.
 const MOST = 6
-const beacon = landmark('isle')
+const nearWater = ({ x, z }) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => [6, 12].some((r) => heightAt(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r) < 0.05))
 const LAMPS = [
-  ...TRAIL_LAMPS.filter(({ x, z }) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => [6, 12].some((r) => heightAt(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r) < 0.05)) || nearWalkway(x, z).gap < 1)
-    .map(({ x, z, top }) => ({ x, y: top + 0.15, z, power: 1 })),
-  { x: beacon.x, y: heightAt(beacon.x, beacon.z) + 3.9, z: beacon.z, power: 2.6 },
+  ...ALL.filter((l) => l.deck || nearWater(l) || l.power > 2).map(({ head: [x, y, z], power }) => ({ x, y, z, power })),
   { x: campfire.uCampfire.value.x, y: campfire.uCampfire.value.y + 0.2, z: campfire.uCampfire.value.z, power: 2.2, fire: true },
 ]
 export const seaUniforms = {

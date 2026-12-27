@@ -1,33 +1,12 @@
 import { useMemo } from 'react'
-import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
+import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { signTexture } from '../world/labels'
 import { heightAt } from '../world/heightfield'
-import { PLAZA_LAMPS as lamps, ZONES } from '../world/layout'
+import { ZONES } from '../world/layout'
 import { profile, zoneText } from '../../data/portfolio'
 import ZoneMarker from './ZoneMarker'
-import { bulb } from '../world/glow'
 
 const SIGN = { x: -5.5, z: 8.5, yaw: 0.5 }
-
-function Lamp({ x, z }) {
-  const y = heightAt(x, z)
-  return (
-    <group position={[x, y, z]}>
-      <mesh position-y={1.3} castShadow>
-        <cylinderGeometry args={[0.07, 0.11, 2.6, 6]} />
-        <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
-      </mesh>
-      <mesh position-y={2.75}>
-        <icosahedronGeometry args={[0.24, 0]} />
-        <primitive object={bulb('#ffb95e')} attach="material" />
-      </mesh>
-      <mesh position-y={3}>
-        <coneGeometry args={[0.3, 0.2, 6]} />
-        <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
-      </mesh>
-    </group>
-  )
-}
 
 export default function SpawnPlaza() {
   const texture = useMemo(() => signTexture(profile), [])
@@ -58,9 +37,7 @@ export default function SpawnPlaza() {
       </group>
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[2.8, 2.2, 0.25]} position={[SIGN.x, y + 2.2, SIGN.z]} rotation={[0, SIGN.yaw, 0]} />
-        {lamps.map(([x, z], i) => <CylinderCollider key={i} args={[1.5, 0.16]} position={[x, heightAt(x, z) + 1.5, z]} />)}
       </RigidBody>
-      {lamps.map(([x, z], i) => <Lamp key={i} x={x} z={z} />)}
     </>
   )
 }

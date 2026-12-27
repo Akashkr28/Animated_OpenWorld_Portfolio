@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { heightAt } from './heightfield'
 import { CAMP } from './layout'
 import { env } from './environment'
+import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
 // Light from the campfire and from the lamp in the tent. Like the cabin's, it's worked out inside the
@@ -13,6 +14,7 @@ export const campfire = {
   uCampfire: { value: new THREE.Vector4(CAMP.x, ground + 0.55, CAMP.z, 0) },
   uTentLamp: { value: new THREE.Vector4(CAMP.x + tent.x + tent.face[0] * LAMP.along, ground + LAMP.height, CAMP.z + tent.z + tent.face[1] * LAMP.along, 0) },
   uTentFace: { value: new THREE.Vector2(...tent.face) },
+  ...lampUniforms, // every lantern's pool of light comes along, so whatever calls campLight gets both
 }
 export const fire = { heat: 1, flicker: 1 }
 
@@ -49,8 +51,10 @@ export const CAMP_GLSL = /* glsl */ `
     }
     return vec3(1.0, 0.62, 0.27) * uTentLamp.w * 1.25 * seen * (0.2 + 0.8 * max(dot(n, -q / sqrt(d2)), 0.0)) / (0.3 + d2 * 0.8) * (1.0 - smoothstep(4.5, 7.5, sqrt(d2)));
   }
+  ${POSTS_GLSL}
   vec3 campLight(vec3 at, vec3 n) {
     vec2 away = at.xz - uCampfire.xz;
-    return dot(away, away) > 180.0 ? vec3(0.0) : fireLight(at, n) + lampLight(at, n);
+    vec3 posts = postLight(at, n);
+    return dot(away, away) > 180.0 ? posts : posts + fireLight(at, n) + lampLight(at, n);
   }
 `

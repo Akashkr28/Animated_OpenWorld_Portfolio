@@ -89,7 +89,8 @@ function sheet({ size, cell }, inner) {
         vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float bright = dot(lit, vec3(0.333)), thin = exp(-vDeep * 16.0);
         outgoingLight += vec3(0.1, 0.32, 0.85) * thin * bright * 0.3 + vec3(0.9, 0.96, 1.0) * glint * (bright * 5.0 + 0.04);
-        outgoingLight += diffuseColor.rgb * campLight(vOn, upW);
+        vec3 warm = campLight(vOn, upW);
+        outgoingLight = besideLamp(outgoingLight, warm) + diffuseColor.rgb * warm;
         vec3 toHouse = vOn - uHouse;
         float away = boxAway(toHouse.xz, vec2(${(4.1).toFixed(1)}, 3.6));
         if (away < 6.4) outgoingLight += diffuseColor.rgb * cabinLight(toHouse, upW) * (1.0 - smoothstep(2.8, 6.3, away));

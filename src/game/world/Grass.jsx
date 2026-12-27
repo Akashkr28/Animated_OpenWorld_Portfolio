@@ -5,6 +5,7 @@ import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
 import { distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
 import { insideHouse, nearSocial, porchHeight } from './layout'
+import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
 // A meadow that only exists around the robot. The ground is split into cells, and each cell
@@ -59,7 +60,7 @@ function buildMaterial(robot, reach) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'grass'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRobot: robot, uReach: { value: reach }, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
+    Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRobot: robot, uReach: { value: reach }, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, ...lampUniforms })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aTip, aPhase, aHead;
@@ -67,7 +68,8 @@ function buildMaterial(robot, reach) {
         uniform float uTime, uWind, uReach, uSpring, uAutumn, uSnow;
         uniform vec2 uWindDir;
         uniform vec3 uRobot;
-        varying vec3 vGrass;`)
+        varying vec3 vGrass, vLamp;
+        ${POSTS_GLSL}`)
       // Lit like the ground beneath them, so the field reads as one surface and not as thin cards.
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', `
@@ -99,6 +101,8 @@ function buildMaterial(robot, reach) {
         float bloom = aTint.a > 0.5 ? 1.0 : step(0.985 - uSpring * 0.06, fract(aRoot.x * 7.13 + aRoot.z * 3.71));
         if (aHead > 0.5 && (bloom < 0.5 || uSnow > 0.5)) transformed = aRoot.xyz;
 
+        vLamp = postLight(aRoot.xyz + vec3(0.0, 0.2, 0.0), vec3(0.0, 1.0, 0.0)) * mix(0.55, 1.15, aTip);
+
         // Dark at the root and bright at the tip, with gusts showing as a passing sheen.
         vGrass = aTint.rgb * mix(0.62, 1.2, aTip) * (1.0 + gust * aTip * 0.22);
         vGrass = mix(vGrass, vec3(1.0, 0.98, 0.72), aTip * aTip * 0.08);
@@ -108,7 +112,8 @@ function buildMaterial(robot, reach) {
         float hue = aTint.a > 0.5 ? aTint.a : 1.0 + floor(fract(aRoot.z * 5.3) * 3.0);
         if (aHead > 0.5) vGrass = hue < 1.5 ? vec3(1.0, 0.76, 0.26) : hue < 2.5 ? vec3(0.97, 0.95, 0.98) : vec3(0.72, 0.56, 0.95);`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrass;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrass, vLamp;')
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vLamp;\n#include <opaque_fragment>')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vGrass;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
   }

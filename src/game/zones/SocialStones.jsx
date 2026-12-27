@@ -3,11 +3,10 @@ import { useFrame } from '@react-three/fiber'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { heightAt } from '../world/heightfield'
-import { SOCIAL, socialLamps, socialStones } from '../world/layout'
+import { SOCIAL, socialStones } from '../world/layout'
 import { pillLabel } from '../world/labels'
 import { env } from '../world/environment'
 import { world } from '../world/uniforms'
-import { bulb } from '../world/glow'
 import { useGameStore } from '../../store/useGameStore'
 
 // The carved face is pale and the cut sides darker, so each logo reads like chiselled stone.
@@ -140,32 +139,11 @@ function Monument({ stone }) {
   )
 }
 
-function Lamp({ x, z }) {
-  const y = heightAt(x, z)
-  return (
-    <group position={[x, y, z]}>
-      <mesh position-y={1.2} castShadow>
-        <cylinderGeometry args={[0.06, 0.1, 2.4, 6]} />
-        <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
-      </mesh>
-      <mesh position-y={2.5}>
-        <icosahedronGeometry args={[0.2, 0]} />
-        <primitive object={bulb('#ffb95e')} attach="material" />
-      </mesh>
-      <mesh position-y={2.72}>
-        <coneGeometry args={[0.26, 0.18, 6]} />
-        <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
-      </mesh>
-    </group>
-  )
-}
-
 export default function SocialStones() {
   const sign = useMemo(() => pillLabel('Find me online', { color: '#ffc27a', size: 48 }), [])
   return (
     <>
       {socialStones.map((stone) => <Monument key={stone.kind} stone={stone} />)}
-      {socialLamps.map(([x, z]) => <Lamp key={`${x},${z}`} x={x} z={z} />)}
       <sprite position={[SOCIAL.x, heightAt(SOCIAL.x, SOCIAL.z) + 5.8, SOCIAL.z]} scale={[0.85 * sign.aspect, 0.85, 1]}>
         <spriteMaterial map={sign.texture} transparent depthWrite={false} fog={false} />
       </sprite>
@@ -173,7 +151,6 @@ export default function SocialStones() {
         {socialStones.map((s) => (
           <CylinderCollider key={s.kind} args={[1.2, 1.15]} position={[s.x, heightAt(s.x, s.z) + 1, s.z]} />
         ))}
-        {socialLamps.map(([x, z]) => <CylinderCollider key={`${x},${z}`} args={[1.2, 0.15]} position={[x, heightAt(x, z) + 1.2, z]} />)}
       </RigidBody>
     </>
   )

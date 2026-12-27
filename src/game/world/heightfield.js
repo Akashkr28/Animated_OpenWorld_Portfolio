@@ -208,9 +208,9 @@ export const TRAIL_LAMPS = LANTERNS.flatMap(([x, z]) => {
     const side = Math.sign((x - w.a.x) * dz - (z - w.a.z) * dx) || 1, out = (w.width + 0.14) * side
     const px = w.a.x + dx * t + (dz / l) * out, pz = w.a.z + dz * t - (dx / l) * out
     const deck = w.ya + (w.yb - w.ya) * t + w.arch * Math.sin(Math.PI * t)
-    return [{ x: px, z: pz, foot: Math.min(deck, heightAt(px, pz)) - 0.2, top: deck + 1.9 }]
+    return [{ x: px, z: pz, foot: Math.min(deck, heightAt(px, pz)) - 0.2, floor: deck, deck: true, over: { x: w.a.x + dx * t, z: w.a.z + dz * t } }]
   }
-  return ground > waterLevelAt(x, z) + 0.2 ? [{ x, z, foot: ground - 0.2, top: ground + 1.9 }] : []
+  return ground > waterLevelAt(x, z) + 0.2 ? [{ x, z, foot: ground - 0.6, floor: ground }] : []
 })
 
 // Things already standing on the island that nothing else may grow through, as [x, z, radius].

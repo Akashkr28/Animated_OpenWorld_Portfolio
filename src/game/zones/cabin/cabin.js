@@ -374,15 +374,28 @@ function porch(m) {
 // Hangs on a chain from the porch roof, beside the door. Built around its hook so it can swing.
 export const LANTERN = { hook: V(W / 2 + 0.98, 3.2, 0.7), drop: 0.92 }
 export function lantern(m, drop = LANTERN.drop) {
-  const y = -drop, iron = IRON
-  for (let k = 0; k * 0.085 < drop - 0.36; k++) m.box(k % 2 ? [0.012, 0.09, 0.034] : [0.034, 0.09, 0.012], [0, -0.04 - k * 0.085, 0], iron, { bevel: 0.004 })
-  m.add(new THREE.CylinderGeometry(0.03, 0.17, 0.15, 6), iron, { at: [0, y + 0.25, 0] })
-  m.add(new THREE.CylinderGeometry(0.15, 0.13, 0.045, 6), iron, { at: [0, y - 0.17, 0] })
-  m.add(new THREE.IcosahedronGeometry(0.03, 0), iron, { at: [0, y - 0.21, 0] })
+  for (let k = 0; k * 0.085 < drop - 0.42; k++) m.box(k % 2 ? [0.012, 0.09, 0.034] : [0.034, 0.09, 0.012], [0, -0.04 - k * 0.085, 0], IRON, { bevel: 0.004 })
+  lanternBody(m, -drop)
+}
+// Every lantern on the island is this one, scaled: six panes, a vented roof and a brass burner. `y` is
+// its middle. The flame and glass come from lamps/flame.js.
+export function lanternBody(m, y) {
+  const iron = IRON, ring = (r0, r1, h, at) => m.add(new THREE.CylinderGeometry(r0, r1, h, 6), iron, { at: [0, y + at, 0] })
+  ring(0.15, 0.162, 0.03, -0.168)
+  ring(0.13, 0.1, 0.022, -0.193)
+  ring(0.08, 0.03, 0.02, -0.213)
+  m.add(new THREE.IcosahedronGeometry(0.021, 0), BRASS, { at: [0, y - 0.235, 0] })
+  ring(0.142, 0.142, 0.022, 0.183)
+  const roof = [[0.13, 0.186], [0.182, 0.184], [0.186, 0.202], [0.13, 0.252], [0.074, 0.284], [0.054, 0.3], [0.052, 0.334], [0.08, 0.338], [0.078, 0.354], [0.03, 0.378], [0, 0.388]]
+  m.add(new THREE.LatheGeometry(roof.map(([r, h]) => new THREE.Vector2(r, h)), 6), iron, { at: [0, y, 0] })
+  m.add(new THREE.TorusGeometry(0.036, 0.0075, 5, 10), iron, { at: [0, y + 0.42, 0] })
   for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + Math.PI / 6
-    m.box([0.02, 0.34, 0.02], [Math.cos(a) * 0.115, y + 0.01, Math.sin(a) * 0.115], iron, { bevel: 0.004 })
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 6, side = a + Math.PI / 6
+    m.box([0.02, 0.345, 0.02], [Math.cos(a) * 0.115, y + 0.009, Math.sin(a) * 0.115], iron, { bevel: 0.004, turn: [0, -a, 0] })
+    m.box([0.009, 0.011, 0.112], [Math.cos(side) * 0.105, y + 0.085, Math.sin(side) * 0.105], iron, { bevel: 0.003, turn: [0, -side, 0] })
   }
+  m.add(new THREE.CylinderGeometry(0.04, 0.058, 0.036, 10), BRASS, { at: [0, y - 0.135, 0] })
+  m.add(new THREE.CylinderGeometry(0.014, 0.026, 0.022, 8), BRASS, { at: [0, y - 0.108, 0] })
 }
 
 // Built around the hinge: the leaf runs along +z and faces +x. Its bottom clears the deck.

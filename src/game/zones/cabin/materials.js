@@ -229,11 +229,38 @@ const CHAR = {
     outgoingLight = outgoingLight * mix(1.0, 0.4, burnt) + mix(vec3(0.5, 0.04, 0.0), vec3(1.0, 0.4, 0.05), hot) * hot * 1.3;`,
 }
 
-function lampLit(material, { snow = false, char = false, floats = false } = {}) {
+// Painted brickwork on a curved wall. Courses and joints come from `aBrick`, which counts bricks along
+// and courses up, so they never need stretching to fit. The paint has flaked and streaked with rain.
+const BRICK = {
+  color: /* glsl */ `
+    vec2 laid = vBrick;
+    float course = floor(laid.y);
+    laid.x += 0.5 * mod(course, 2.0);
+    vec2 one = vec2(floor(laid.x), course), in_ = fract(laid), toEdge = min(in_, 1.0 - in_) * vec2(0.3, 0.13);
+    vec2 fine = fwidth(vBrick);
+    float clear_ = 1.0 - smoothstep(0.2, 0.75, max(fine.x, fine.y)), odd = fract(sin(dot(one, vec2(12.99, 78.23))) * 43758.55);
+    float rough_ = texture2D(uSnowMap, vUvs * 0.9).b, blotch = texture2D(uSnowMap, vUvs * 0.13 + 0.3).b;
+    float joint = (1.0 - smoothstep(0.003, 0.013, min(toEdge.x, toEdge.y) + (rough_ - 0.45) * 0.006)) * clear_;
+    diffuseColor.rgb *= 1.0 + (odd - 0.5) * 0.2 * clear_;
+    // Flakes come off whole bricks and corners first, more of them near the ground.
+    float flaked = smoothstep(0.62, 0.7, rough_ * 0.62 + blotch * 0.55 + (odd - 0.5) * 0.2 + (1.0 - smoothstep(0.3, 3.2, vUp.x)) * 0.07 + joint * 0.04);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.115, 0.07) * (0.7 + odd * 0.6) * (0.6 + rough_ * 0.8), flaked * 0.9);
+    diffuseColor.rgb *= 1.0 - joint * 0.34;
+    // Rust and soot washed down from the balcony, and splashes up from the ground.
+    float run = smoothstep(0.42, 0.75, texture2D(uSnowMap, vec2(vUvs.x * 0.9, vUvs.y * 0.035)).b);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.5, 0.42), run * smoothstep(5.5, 11.5, vUp.x) * 0.6);
+    diffuseColor.rgb *= mix(vec3(0.6, 0.6, 0.55), vec3(1.0), smoothstep(0.2, 1.5, vUp.x + (blotch - 0.4) * 1.2));
+    vec2 round_ = (1.0 - smoothstep(vec2(0.0), vec2(0.026), toEdge)) * sign(in_ - 0.5);
+    surfTilt = surfTilt * 0.55 + round_ * 0.75 * clear_;
+    surfOpen *= 1.0 - joint * 0.45;
+    surfRough = mix(0.62, 0.92, max(flaked, joint));`,
+}
+
+function lampLit(material, { snow = false, char = false, floats = false, brick = false } = {}) {
   const kind = snow ? BLANKET : SURFACE
   // `vAt` is the place measured from the cabin, for its own light. `vUp` is the height above whatever
   // ground is directly below, then above the snow lying on it, so a prop shades properly anywhere.
-  material.customProgramCacheKey = () => `cabin-${snow}-${char}-${floats}`
+  material.customProgramCacheKey = () => `cabin-${snow}-${char}-${floats}-${brick}`
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
@@ -243,9 +270,11 @@ function lampLit(material, { snow = false, char = false, floats = false } = {}) 
         uniform vec3 uHouse;
         uniform float uSnow;
         ${COVER_GLSL}
-        ${snow ? 'attribute vec3 aDrop;\nattribute float aThick;\nvarying float vThick;\nattribute vec2 aUv;\nvarying vec2 vUvs;' : `attribute float aRim;\nvarying float vRim;\n${SURFACE.vertex}`}`)
+        ${snow ? 'attribute vec3 aDrop;\nattribute float aThick;\nvarying float vThick;\nattribute vec2 aUv;\nvarying vec2 vUvs;' : `attribute float aRim;\nvarying float vRim;\n${SURFACE.vertex}`}
+        ${brick ? 'attribute vec2 aBrick;\nvarying vec2 vBrick;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${snow ? 'transformed -= aDrop * (1.0 - uSnow);\nvThick = aThick * uSnow;\nvUvs = aUv;' : 'vRim = aRim;\nvUvs = aUv;\nvInfo = aInfo;'}
+        ${brick ? 'vBrick = aBrick;' : ''}
         vec4 cabinAt = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           cabinAt = instanceMatrix * cabinAt;
@@ -263,9 +292,10 @@ function lampLit(material, { snow = false, char = false, floats = false } = {}) 
         ${LIGHT}
         ${CAMP_GLSL}
         ${kind.head}
-        ${char ? 'uniform sampler2D uSnowMap;\nuniform float uTime, uHeat;\nfloat burnt = 0.0;' : ''}`)
+        ${char ? 'uniform sampler2D uSnowMap;\nuniform float uTime, uHeat;\nfloat burnt = 0.0;' : ''}
+        ${brick ? 'uniform sampler2D uSnowMap;\nvarying vec2 vBrick;' : ''}`)
       .replace('void main() {', `${LEAN}\nvoid main() {`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${kind.color}\n${char ? CHAR.color : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${kind.color}\n${char ? CHAR.color : ''}\n${brick ? BRICK.color : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind.normal}`)
       .replace('#include <aomap_fragment>', snow ? '' : `
         reflectedLight.indirectDiffuse *= surfOpen;
@@ -281,6 +311,7 @@ function lampLit(material, { snow = false, char = false, floats = false } = {}) 
         outgoingLight += diffuseColor.rgb * cabinLight(vAt, faces)${snow ? '' : ' * (1.0 - surfMetal * 0.7)'};
         outgoingLight += diffuseColor.rgb * campLight(vAt + uHouse, faces);
         ${char ? CHAR.light : ''}
+        ${brick ? '// Moonlight thrown back up by the snow, or the side facing the path would be lost in the dark.\n        outgoingLight += diffuseColor.rgb * vec3(0.17, 0.23, 0.44) * uNight * mix(0.4, 1.0, uSnow) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 11.0, vUp.x)));' : ''}
         ${snow ? BLANKET.light : ''}
         // The lit snow bounces a little warmth back up the walls.
         outgoingLight += diffuseColor.rgb * vec3(1.0, 0.55, 0.24) * uLit * uFire * 0.13 * (1.0 - smoothstep(0.2, 3.4, vAt.y)) * (1.0 - smoothstep(0.2, 1.5, wall));
@@ -300,6 +331,8 @@ cabinUniforms.uHeat = heat
 export const charred = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, flatShading: true }), { char: true })
 // For boats, which ride on the water and so are never soaked by its level.
 export const afloat = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.74, vertexColors: true, flatShading: true, defines: { STANDARD: '', AFLOAT: '' } }), { floats: true })
+// Smooth curved walls of painted brick. Needs an `aBrick` attribute, and normals of its own.
+export const paintedBrick = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true }), { brick: true })
 export const snow = lampLit(new THREE.MeshStandardMaterial({ roughness: 0.6, color: '#e6ecfa', side: THREE.DoubleSide }), { snow: true })
 // Icicles bend whatever is behind them. Real refraction would mean drawing the whole island twice,
 // so they look it up in the same picture of the surroundings that the robot reflects.

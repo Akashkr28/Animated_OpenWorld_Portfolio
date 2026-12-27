@@ -1,19 +1,20 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { heightAt } from '../world/heightfield'
 import { MAILBOX, TOWER, ZONES } from '../world/layout'
-import { fadeTexture } from '../world/labels'
 import { world } from '../world/uniforms'
 import { env } from '../world/environment'
 import { zoneText } from '../../data/portfolio'
 import { useGameStore } from '../../store/useGameStore'
 import ZoneMarker from './ZoneMarker'
 import { bulb } from '../world/glow'
-
-const STRIPES = [['#fff4e3', 3.1, 2.75], ['#ff7a59', 2.75, 2.42], ['#fff4e3', 2.42, 2.1], ['#ff7a59', 2.1, 1.8]]
-const SEGMENT = 3
+import { NOT_REFLECTED } from '../world/mirror'
+import { ice, paintedBrick, snow, timber } from './cabin/materials'
+import { beamGeometry, beamMaterial, lensMaterial, updateBeam } from './lamps/beam'
+import { paneMaterial, panes } from './lamps/flame'
+import { buildLens, buildLighthouse, LENS_AT, TOP } from './lamps/lighthouseShape'
 
 function Mailbox() {
   const flag = useRef()
@@ -56,60 +57,41 @@ function Mailbox() {
 
 export default function ContactTower() {
   const y = heightAt(TOWER.x, TOWER.z)
-  const beam = useRef()
-  const fade = useMemo(() => {
-    const t = fadeTexture()
-    t.center.set(0.5, 0.5)
-    t.rotation = Math.PI / 2
-    return t
+  const head = useRef(), winter = useRef()
+  const parts = useMemo(() => {
+    const { glass, ...tower } = buildLighthouse()
+    return { tower, lens: buildLens(), beam: beamGeometry(), glass: panes(12, 1.24, glass[0] - LENS_AT, glass[1] - LENS_AT, -Math.PI / 6), clear: paneMaterial(5, 0.35) }
   }, [])
-  const top = SEGMENT * STRIPES.length
+  useEffect(() => () => [...Object.values(parts.tower), ...Object.values(parts.lens), parts.beam, parts.glass, parts.clear].forEach((p) => p.dispose()), [parts])
 
   useFrame(() => {
-    beam.current.rotation.y = world.uTime.value * 0.5
-    beam.current.visible = env.dark > 0.3 || env.fog > 0.5 // the lamp only runs when it's needed
+    const angle = world.uTime.value * 0.5
+    head.current.rotation.y = angle
+    updateBeam(angle)
+    winter.current.visible = env.seasonMix.winter > 0.02
   })
 
   return (
     <>
       <ZoneMarker zone={{ ...ZONES.contact, x: MAILBOX.x, z: MAILBOX.z }} label={zoneText.contact.label} height={6} />
       <group position={[TOWER.x, y, TOWER.z]}>
-        {STRIPES.map(([color, bottom, topR], i) => (
-          <mesh key={i} position-y={SEGMENT * i + SEGMENT / 2} castShadow>
-            <cylinderGeometry args={[topR, bottom, SEGMENT, 10]} />
-            <meshStandardMaterial roughness={0.85} color={color} flatShading />
-          </mesh>
-        ))}
-        <mesh position={[0, 1.2, 3.02]} rotation-x={-0.1}>
-          <boxGeometry args={[1.3, 2.4, 0.2]} />
-          <meshStandardMaterial roughness={0.85} color="#2e2c5c" />
-        </mesh>
-        <mesh position-y={top + 0.15}>
-          <cylinderGeometry args={[2.4, 2.2, 0.3, 10]} />
-          <meshStandardMaterial roughness={0.85} color="#2e2c5c" flatShading />
-        </mesh>
-        <mesh position-y={top + 1.2}>
-          <cylinderGeometry args={[1.25, 1.25, 1.8, 8]} />
-          <primitive object={bulb('#ffd07a')} attach="material" />
-        </mesh>
-        <mesh position-y={top + 2.8} castShadow>
-          <coneGeometry args={[1.8, 1.5, 8]} />
-          <meshStandardMaterial roughness={0.85} color="#ff7a59" flatShading />
-        </mesh>
-        <group ref={beam} position-y={top + 1.2}>
-          {[0, Math.PI].map((a) => (
-            <mesh key={a} rotation-y={a}>
-              <mesh position-x={16} rotation-z={Math.PI / 2}>
-                <coneGeometry args={[3.4, 32, 10, 1, true]} />
-                <meshBasicMaterial color="#ffe6a8" alphaMap={fade} transparent opacity={0.24} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
-              </mesh>
-            </mesh>
-          ))}
+        <mesh geometry={parts.tower.body} material={paintedBrick} castShadow receiveShadow />
+        <mesh geometry={parts.tower.solid} material={timber} castShadow receiveShadow />
+        <mesh geometry={parts.tower.glow} material={bulb('#ffb45a')} />
+        <group ref={winter}>
+          <mesh geometry={parts.tower.snow} material={snow} receiveShadow />
+          <mesh geometry={parts.tower.ice} material={ice} layers={NOT_REFLECTED} />
         </group>
+        <group ref={head} position-y={LENS_AT}>
+          <mesh geometry={parts.lens.glass} material={lensMaterial} />
+          <mesh geometry={parts.lens.frame} material={timber} />
+          {[0, Math.PI].map((a) => <mesh key={a} rotation-y={a} geometry={parts.beam} material={beamMaterial} renderOrder={6} layers={NOT_REFLECTED} frustumCulled={false} />)}
+        </group>
+        <mesh position-y={LENS_AT} geometry={parts.glass} material={parts.clear} renderOrder={5} layers={NOT_REFLECTED} />
       </group>
       <Mailbox />
       <RigidBody type="fixed" colliders={false}>
-        <CylinderCollider args={[top / 2 + 2, 3.1]} position={[TOWER.x, y + top / 2 + 2, TOWER.z]} />
+        <CylinderCollider args={[TOP / 2 + 2, 3.1]} position={[TOWER.x, y + TOP / 2 + 2, TOWER.z]} />
         <CuboidCollider args={[0.35, 0.9, 0.5]} position={[MAILBOX.x, heightAt(MAILBOX.x, MAILBOX.z) + 0.9, MAILBOX.z]} rotation={[0, Math.PI * 0.85, 0]} />
       </RigidBody>
     </>

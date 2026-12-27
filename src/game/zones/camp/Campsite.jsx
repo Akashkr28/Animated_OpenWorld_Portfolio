@@ -1,10 +1,10 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
-import * as THREE from 'three'
 import { env } from '../../world/environment'
 import { fire, LAMP, updateCampfire } from '../../world/campfire'
-import { shaped } from '../../world/glow'
+import { NOT_REFLECTED } from '../../world/mirror'
+import { flame, flameGeometry, pane, paneGeometry } from '../lamps/flame'
 import { heightAt } from '../../world/heightfield'
 import { CAMP } from '../../world/layout'
 import { Smoke } from '../cabin/CabinLife'
@@ -21,12 +21,10 @@ export default function Campsite() {
   const y = heightAt(CAMP.x, CAMP.z)
   const drifts = useRef()
   const parts = useMemo(buildCamp, [])
-  const flame = useMemo(() => shaped(new THREE.MeshBasicMaterial({ color: '#ffb95e' })), [])
   useFrame((_, dt) => {
     updateCampfire(Math.min(dt, 0.1))
     heat.value = Math.max(0, fire.heat * fire.flicker)
     drifts.current.visible = env.seasonMix.winter > 0.02
-    flame.color.set('#ffb95e').multiplyScalar(0.6 + env.dark * 0.32)
   })
   return (
     <>
@@ -35,7 +33,10 @@ export default function Campsite() {
         <mesh geometry={parts.canvas} material={canvas} castShadow receiveShadow />
         <mesh geometry={parts.fire} material={charred} castShadow receiveShadow />
         <mesh ref={drifts} geometry={parts.snow} material={snow} castShadow receiveShadow />
-        <mesh position={lampAt} material={flame}><cylinderGeometry args={[0.092, 0.092, 0.27, 6]} /></mesh>
+        <group position={lampAt}>
+          <mesh geometry={flameGeometry} material={flame} renderOrder={3} frustumCulled={false} />
+          <mesh geometry={paneGeometry} material={pane} renderOrder={4} layers={NOT_REFLECTED} />
+        </group>
         <Flames />
         <Smoke position={[0, 1.05, 0]} size={0.62} amount={smoulder} />
       </group>

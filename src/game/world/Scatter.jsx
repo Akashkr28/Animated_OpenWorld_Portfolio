@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useRapier } from '@react-three/rapier'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
-import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep } from './heightfield'
+import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep, WALKWAYS } from './heightfield'
 import { addSeasonal, addSway } from './uniforms'
 import FallingLeaves from './FallingLeaves'
 import { buildTrees } from './trees'
 import { buildPines } from './pines'
 import PineForest from './PineForest'
 import { rockGeometries, rockMaterial } from '../zones/Yard'
-import { HOUSE, nearSocial } from './layout'
+import { HOUSE, landmark, nearSocial } from './layout'
 import { SEA_ROCKS } from './seaMaps'
 
 function part(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) {
@@ -95,6 +95,17 @@ function TreeInstances({ geometry, items, species }) {
 
 const clear = (x, z, gap) => distToPath(x, z) > gap && distToZone(x, z) > 1.5 && distToRiver(x, z) > 1.6 && !nearSocial(x, z, 2.5) && openGround(x, z) > gap
 
+// Nothing stands between the end of the long bridge and the lantern tower. A boulder there is rolled
+// round to the far side.
+const tower = landmark('isle'), bridgeEnd = WALKWAYS.find((w) => w.id === 'isle').b
+function asideFromTower(rock) {
+  const dx = tower.x - bridgeEnd.x, dz = tower.z - bridgeEnd.z, l = Math.hypot(dx, dz)
+  const along = ((rock.x - bridgeEnd.x) * dx + (rock.z - bridgeEnd.z) * dz) / l, off = Math.abs((rock.x - bridgeEnd.x) * dz - (rock.z - bridgeEnd.z) * dx) / l
+  if (along < 0 || along > l + 2 || off > 5) return rock
+  const x = tower.x - 7.5, z = tower.z + 7
+  return { ...rock, x, z, y: rock.y - heightAt(rock.x, rock.z) + heightAt(x, z) }
+}
+
 // Static colliders are created directly: hundreds of React components would slow startup.
 function useTreeColliders(trees, rocks) {
   const { rapier, world } = useRapier()
@@ -131,7 +142,7 @@ export default function Scatter({ dense }) {
       accept: (x, z, h, rand) => h > 1 && h < 13 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
     const palms = scatter({ seed: 31, tries: 9000, spacing: 7, accept: (x, z, h) => h > 0.18 && h < 0.85 && fromHouse(x, z) > 90 && clear(x, z, 3) })
-    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) })
+    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower)
     const tufts = scatter({
       seed: 59, tries: dense ? 16000 : 7000, spacing: 1.5,
       accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && slopeAt(x, z) < 0.7 && !nearSocial(x, z, 0.5) && openGround(x, z) > 0.3,
