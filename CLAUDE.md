@@ -47,7 +47,7 @@ Don't create a new material or download a texture when one of these fits.
 | Lit windows and other glowing shapes | `bulb` or `shaped` in `world/glow.js` |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/` and `zones/lamps/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/` and `zones/falls/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -55,6 +55,8 @@ Good to know:
   wood and contact shade work anywhere on the island with nothing to set.
 - Light from a fire or lamp away from the cabin goes in the shaders of what it falls on. `campLight` in
   `world/campfire.js` shows how: snow, ground, rocks, props and the robot all call it.
+- Cliffs use `cliffMaterial` in `falls/rock.js`, with blocks from `slab` in `falls/cliffShape.js`. It's laid from world axes, so
+  neighbouring blocks match at any size. Ice columns use `columnIce`.
 - A new lamp goes in `LAMPS` in `world/lamps.js`. That alone gives it a flame, glass, a warm pool on snow,
   ground, grass, rock and timber, a reflection if it's near water, and a turn at the real lights.
 - In shaders, clamp anything before `pow`. One negative turns the whole screen black through the bloom.
@@ -68,7 +70,7 @@ Good to know:
 - Metal only shines at high quality. Phones have no sky for it to reflect, so there it looks painted.
 
 - The sea takes its waves, wash and wet sand from `world/waves.js`, so change them there and the boat follows.
-  Foam follows the real outline of the boulders in `SEA_ROCKS` (`world/seaMaps.js`). Lamps near water shine in
+  Foam follows the real outline of the boulders in `SEA_ROCKS` and `RIVER_ROCKS` (`world/seaMaps.js`). Lamps near water shine in
   it by being in `LAMPS` there.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.
 

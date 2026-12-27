@@ -42,20 +42,21 @@ rockMaterial.customProgramCacheKey = () => 'boulder'
 rockMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, surfaces, campfire, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vRock, vRockN;\nvarying float vSea;')
+    .replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying vec3 vRock, vRockN;\nvarying float vSea, vLevel;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vRock = position;
       vRockN = normal;
       vSea = 0.0;
+      vLevel = aLevel; // the water it stands in: the sea, unless told otherwise
       #ifdef USE_INSTANCING
         vRock = position * length(instanceMatrix[0].xyz) + instanceMatrix[3].xyz * 0.37;
-        vSea = step(instanceMatrix[3].y, 0.05);
+        vSea = step(instanceMatrix[3].y, aLevel + 0.05);
       #endif`)
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       uniform highp sampler2DArray uSurfColor, uSurfDetail;
       varying vec3 vRock, vRockN;
-      varying float vSea;
+      varying float vSea, vLevel;
       vec3 stoneData;
       ${SEASON_GLSL}
       ${CAMP_GLSL}`)
@@ -72,7 +73,7 @@ rockMaterial.onBeforeCompile = (shader) => {
       // Snow lodges on every ledge and leaves the faces bare.
       float ledge = uSnow * smoothstep(0.42, 0.68, rockUp.y + (stoneData.b - 0.5) * 0.35);
       // Boulders in the sea are black with wet as high as it splashes, and weedy at the waterline.
-      float seaY = seasonWorldPos(-vViewPosition).y + (stoneData.b - 0.5) * 0.25, splashed = vSea * (1.0 - smoothstep(0.12, 0.42, seaY));
+      float seaY = seasonWorldPos(-vViewPosition).y - vLevel + (stoneData.b - 0.5) * 0.25, splashed = vSea * (1.0 - smoothstep(0.12, 0.42, seaY));
       ledge *= 1.0 - splashed;
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.31, 0.34), splashed);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.07, 0.03), vSea * (1.0 - smoothstep(-0.02, 0.13, seaY)) * 0.6);

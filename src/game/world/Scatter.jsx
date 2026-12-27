@@ -9,8 +9,8 @@ import { buildTrees } from './trees'
 import { buildPines } from './pines'
 import PineForest from './PineForest'
 import { rockGeometries, rockMaterial } from '../zones/Yard'
-import { HOUSE, landmark, nearSocial } from './layout'
-import { SEA_ROCKS } from './seaMaps'
+import { HOUSE, landmark, nearSocial, WATERFALL } from './layout'
+import { RIVER_ROCKS, SEA_ROCKS } from './seaMaps'
 
 function part(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry
@@ -68,8 +68,13 @@ function Instances({ geometry, items, sway, flat = true, castShadow = true }) {
   return <instancedMesh ref={mesh} args={[geometry, material, items.length]} castShadow={castShadow} frustumCulled={false} />
 }
 
-function Rocks({ geometry, items }) {
+function Rocks({ geometry: shape, items }) {
   const mesh = useRef()
+  const geometry = useMemo(() => {
+    const g = shape.clone()
+    g.setAttribute('aLevel', new THREE.InstancedBufferAttribute(Float32Array.from(items, (r) => r.level ?? 0), 1))
+    return g
+  }, [shape, items])
   useLayoutEffect(() => placeInstances(mesh.current, items), [items])
   return <instancedMesh ref={mesh} args={[geometry, rockMaterial, items.length]} castShadow receiveShadow frustumCulled={false} />
 }
@@ -121,6 +126,10 @@ function useTreeColliders(trees, rocks) {
 export default function Scatter({ dense }) {
   const data = useMemo(() => {
     const forest = (x) => smoothstep(-40, -95, x)
+    // Only the snowy pines stand round the waterfall, and right up to the top of its cliff.
+    const falls = (x, z) => 1 - smoothstep(38, 52, Math.hypot(x - WATERFALL.x, z - WATERFALL.z))
+    // Nothing grows between the falls and where people stand to look at them.
+    const inView = (x, z) => { const dx = x - WATERFALL.x, dz = z - WATERFALL.z, d = Math.hypot(dx, dz); return d < 46 && d > 1 && (dx * -0.48 + dz * 0.877) / d > 0.84 }
     const fromHouse = (x, z) => Math.hypot(x - HOUSE.x, z - HOUSE.z)
     // The cabin's woods stand in three bands, with open ground between them for the mist to lie in.
     const band = (d, a, b) => smoothstep(a - 2.5, a + 1, d) * (1 - smoothstep(b - 1, b + 2.5, d))
@@ -131,15 +140,15 @@ export default function Scatter({ dense }) {
     }
     const pines = scatter({
       seed: 11, tries: dense ? 15000 : 7000, spacing: 4.4,
-      accept: (x, z, h, rand) => h > 1 && h < 21 && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8),
+      accept: (x, z, h, rand) => h > 1 && h < 21 + falls(x, z) * 7 && !inView(x, z) && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 + falls(x, z) * 0.12 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8 + falls(x, z) * 0.6),
     })
     const blossoms = scatter({
       seed: 23, tries: 2600, spacing: 6,
-      accept: (x, z, h, rand) => h > 1 && h < 12 && clear(x, z, 3.2) && fromHouse(x, z) > 24 && (distToZone(x, z) < 11 || rand() < 0.04),
+      accept: (x, z, h, rand) => h > 1 && h < 12 && clear(x, z, 3.2) && falls(x, z) < 0.5 && fromHouse(x, z) > 24 && (distToZone(x, z) < 11 || rand() < 0.04),
     }).filter((b) => !pines.some((p) => (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < 9))
     const oaks = scatter({
       seed: 37, tries: dense ? 3000 : 1500, spacing: 8,
-      accept: (x, z, h, rand) => h > 1 && h < 13 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
+      accept: (x, z, h, rand) => h > 1 && h < 13 && falls(x, z) < 0.5 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
     const palms = scatter({ seed: 31, tries: 9000, spacing: 7, accept: (x, z, h) => h > 0.18 && h < 0.85 && fromHouse(x, z) > 90 && clear(x, z, 3) })
     const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower)
@@ -151,7 +160,7 @@ export default function Scatter({ dense }) {
   }, [dense])
 
   const trees = useMemo(() => [...data.pines, ...data.oaks, ...data.blossoms, ...data.palms], [data])
-  const stones = useMemo(() => [...data.rocks, ...SEA_ROCKS], [data])
+  const stones = useMemo(() => [...data.rocks, ...SEA_ROCKS, ...RIVER_ROCKS], [data])
   useTreeColliders(trees, stones)
   if (import.meta.env.DEV) window.__scatter = data // for checking placement
 

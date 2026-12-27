@@ -18,6 +18,7 @@ import SnowGround from './world/SnowGround'
 import Yard from './zones/Yard'
 import SkyLife from './world/SkyLife'
 import River from './world/River'
+import Falls from './zones/falls/Falls'
 import Weather from './world/Weather'
 import Guestbook from './zones/Guestbook'
 import VisitorBots from './zones/VisitorBots'
@@ -114,6 +115,7 @@ export default function GameCanvas() {
             <Sky />
             <Water detail={!touch} />
             <River />
+            <Falls />
             <Terrain textureSize={touch ? 1024 : 2048} />
             <SnowGround detail={high} />
             <Scatter dense={!touch} />

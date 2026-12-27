@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { heightAt, SPAN, TRAIL_LAMPS } from './heightfield'
+import { heightAt, smoothstep, SPAN, TRAIL_LAMPS } from './heightfield'
 import { landmark, PATHS, PLAZA_LAMPS, SOCIAL, socialLamps, TOWER, ZONES } from './layout'
 import { env } from './environment'
 import { world } from './uniforms'
 
-// Every lantern on the island, and the light they throw. A map of the island remembers which lamp is
-// nearest to each spot, so any material can work out its warm pool from one lookup, however many lamps
+// Every lantern on the island, and the light they throw. A map of the island remembers which lamp
+// lights each spot most, so any material can work out its warm pool from one lookup, however many lamps
 // there are. Only the few nearest the visitor also get a real light (see LampLights in Lighting.jsx).
 export const POST = { tall: 2.9, arm: 0.47, hook: 2.7, size: 1.35 } // the lantern hangs from an arm on a post
 export const HANG = 0.46 // from a lantern's middle up to the ring it hangs by, before scaling
@@ -31,13 +31,19 @@ export const LAMPS = [...LAMP_POSTS, ISLE_LAMP, DOOR_LAMP]
 
 const REACH = 8.2, CELLS = 512
 function nearestLamp() {
-  const data = new Uint16Array(CELLS * CELLS * 4), best = new Float32Array(CELLS * CELLS).fill(1e9), cell = SPAN / CELLS, half = THREE.DataUtils.toHalfFloat
+  const data = new Uint16Array(CELLS * CELLS * 4), best = new Float32Array(CELLS * CELLS), cell = SPAN / CELLS, half = THREE.DataUtils.toHalfFloat
   for (const { head: [x, y, z], power } of LAMPS) {
     const far = REACH * Math.sqrt(power), n = Math.ceil(far / cell) + 1, ci = Math.floor((x + SPAN / 2) / cell), cj = Math.floor((z + SPAN / 2) / cell)
     for (let j = Math.max(0, cj - n); j <= Math.min(CELLS - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(CELLS - 1, ci + n); i++) {
-      const dx = x - ((i + 0.5) * cell - SPAN / 2), dz = z - ((j + 0.5) * cell - SPAN / 2), d = Math.hypot(dx, dz) / Math.sqrt(power), o = j * CELLS + i
-      if (d >= best[o]) continue
-      best[o] = d
+      const dx = x - ((i + 0.5) * cell - SPAN / 2), dz = z - ((j + 0.5) * cell - SPAN / 2)
+      // Whichever lamp lights the ground here most, by the same sum as the shader below. Going by distance
+      // alone, pools on a hillside met in a hard line.
+      const gx = x - dx, gz = z - dz, dy = y - heightAt(gx, gz), away = Math.hypot(dx, dy, dz), o = j * CELLS + i
+      const nx = (heightAt(gx - 1, gz) - heightAt(gx + 1, gz)) / 2, nz = (heightAt(gx, gz - 1) - heightAt(gx, gz + 1)) / 2
+      const facing = Math.max(0, (nx * dx + dy + nz * dz) / (Math.hypot(nx, 1, nz) * away)), roofed = 1 - 0.84 * smoothstep(0.25, 0.8, -dy / away)
+      const light = (power * roofed * (0.12 + 0.88 * facing) * (1 - smoothstep(far * 0.55, far, away))) / (1.35 + away * away * 0.62) + 1e-4 / away
+      if (light <= best[o]) continue
+      best[o] = light
       data.set([half(dx), half(y), half(dz), half(power)], o * 4)
     }
   }

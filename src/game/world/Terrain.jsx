@@ -166,6 +166,9 @@ function terrainMaterial(far, core) {
           vec3 shaped = normalize(normalize(vRockN) * 1.0 + rockLean * 1.1);
           normal = normalize(mix(normal, normalize((viewMatrix * vec4(shaped, 0.0)).xyz), cliff * 0.85));
         }
+        // Slopes and banks are shaded smoothly too, or the ground's big triangles show as rows of spikes.
+        float sloping = smoothstep(0.985, 0.93, normalize(vRockN).y) * (1.0 - cliff);
+        normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vRockN), 0.0)).xyz), sloping));
         diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn * 0.55);
         float above = smoothstep(0.35, 1.0, seasonWorldPos(-vViewPosition).y);
         // Where the snow's been cleared, trodden patches and frozen ground show through.

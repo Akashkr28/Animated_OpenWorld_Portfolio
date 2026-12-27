@@ -57,6 +57,7 @@ export const RIVER = Array.from({ length: (RIVER_POINTS.length - 1) * PER_SEGMEN
     w: RIVER_POINTS[a][3] + (RIVER_POINTS[a + 1][3] - RIVER_POINTS[a][3]) * f,
   }
 })
+export const LIP = [PER_SEGMENT * 3, PER_SEGMENT * 4] // where in RIVER the falls start and land
 export const WATERFALL = { x: 71, z: -65, y: 5.2 }
 
 // Hidden places. `flat` levels the ground around them; `radius` is the discovery range.

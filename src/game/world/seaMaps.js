@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heightAt, mulberry32, nearWalkway, slopeAt, SPAN } from './heightfield'
-import { WATERFALL } from './layout'
+import { LIP, RIVER, WATERFALL } from './layout'
 import { env } from './environment'
 import { LAMPS as ALL } from './lamps'
 import { campfire } from './campfire'
@@ -72,11 +72,34 @@ export const SEA_ROCKS = (() => {
   return rocks
 })()
 
+// And in the river: a jumble round the foot of the falls, then scattered down both banks and midstream.
+// `level` is the height of the water each one stands in.
+export const RIVER_ROCKS = (() => {
+  const rand = mulberry32(929), rocks = [], foot = LIP[1]
+  const add = (i, side, scale, sink) => {
+    const p = RIVER[i], q = RIVER[Math.min(i + 1, RIVER.length - 1)], b = RIVER[i - 1], l = Math.hypot(q.x - b.x, q.z - b.z) || 1, off = side * p.w, t = rand() * 0.9
+    const x = p.x + (q.x - p.x) * t - ((q.z - b.z) / l) * off, z = p.z + (q.z - p.z) * t + ((q.x - b.x) / l) * off, level = p.y + (q.y - p.y) * t
+    if (nearWalkway(x, z).gap < 1.4 || rocks.some((r) => Math.hypot(r.x - x, r.z - z) < (r.scale + scale) * 0.72)) return
+    rocks.push({ x, z, y: level - scale * sink, level, scale, rot: rand() * 6, tint: 0.74 + rand() * 0.24, shape: rocks.length % 3 })
+  }
+  // The pool: big ones to the sides, clear water in the middle.
+  for (const [i, side, scale] of [[0, 1.12, 1.7], [0, -1.15, 1.9], [2, 1.05, 1.35], [3, -1.02, 1.5], [5, 0.92, 1.0], [6, -0.86, 0.85], [8, 1.0, 1.4], [9, -1.05, 1.25], [4, 0.55, 0.6], [7, -0.5, 0.55], [11, 0.78, 0.8], [12, -0.8, 1.0], [13, 1.05, 1.1]]) add(foot + i, side, scale, 0.05 + rand() * 0.12)
+  for (let i = foot + 14; i < RIVER.length - 22; i++) {
+    for (const hand of [-1, 1]) {
+      if (rand() < 0.62) add(i, hand * (0.88 + rand() * 0.2), 0.32 + rand() ** 2 * 0.75, 0.02 + rand() * 0.16)
+      if (rand() < 0.3) add(i, hand * (0.95 + rand() * 0.16), 0.22 + rand() * 0.25, 0.05)
+    }
+    if (rand() < 0.2) add(i, (rand() - 0.5) * 1.2, 0.3 + rand() * 0.45, 0.14 + rand() * 0.2)
+  }
+  return rocks
+})()
+const STANDING = [...SEA_ROCKS, ...RIVER_ROCKS]
+
 // Which rock is nearest, everywhere within a few metres of one: where it is from here, and which it is.
 const CELLS = 512, ANGLES = 32
 function rockMap() {
   const data = new Uint16Array(CELLS * CELLS * 4), best = new Float32Array(CELLS * CELLS).fill(3.2), cell = SPAN / CELLS, half = THREE.DataUtils.toHalfFloat
-  SEA_ROCKS.forEach((r, id) => {
+  STANDING.forEach((r, id) => {
     const ci = Math.floor((r.x + SPAN / 2) / cell), cj = Math.floor((r.z + SPAN / 2) / cell)
     for (let j = cj - 5; j <= cj + 5; j++) for (let i = ci - 5; i <= ci + 5; i++) {
       if (i < 0 || j < 0 || i >= CELLS || j >= CELLS) continue
@@ -92,11 +115,11 @@ function rockMap() {
 }
 // Each rock's real outline where the sea cuts through it, as a distance in every direction, one row a rock.
 function rockOutlines() {
-  const rows = SEA_ROCKS.length, data = new Uint16Array(ANGLES * rows), TAU = Math.PI * 2, v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  SEA_ROCKS.forEach((r, row) => {
+  const rows = STANDING.length, data = new Uint16Array(ANGLES * rows), TAU = Math.PI * 2, v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
+  STANDING.forEach((r, row) => {
     const at = rockGeometries[r.shape].attributes.position, reach = new Float32Array(ANGLES), corner = []
     for (let i = 0; i < at.count; i++) {
-      corner[i % 3] = v.fromBufferAttribute(at, i).multiplyScalar(r.scale).applyAxisAngle(up, r.rot).clone().setY(v.y + r.y - 0.08)
+      corner[i % 3] = v.fromBufferAttribute(at, i).multiplyScalar(r.scale).applyAxisAngle(up, r.rot).clone().setY(v.y + r.y - 0.08 - (r.level ?? 0))
       if (i % 3 < 2) continue
       for (let k = 0; k < 3; k++) {
         const a = corner[k], b = corner[(k + 1) % 3]
@@ -128,7 +151,7 @@ export const ROCKS_GLSL = /* glsl */ `
     vec4 r = texelFetch(uRocks, ivec2(cell), 0);
     if (r.a < 0.5) return 9.0;
     vec2 away = (g - cell - 0.5) * ${(SPAN / CELLS).toFixed(5)} - r.xy;
-    return length(away) - textureLod(uOutlines, vec2(atan(away.y, away.x) / 6.28319, (r.z + 0.5) / ${SEA_ROCKS.length.toFixed(1)}), 0.0).r;
+    return length(away) - textureLod(uOutlines, vec2(atan(away.y, away.x) / 6.28319, (r.z + 0.5) / ${STANDING.length.toFixed(1)}), 0.0).r;
   }
 `
 
