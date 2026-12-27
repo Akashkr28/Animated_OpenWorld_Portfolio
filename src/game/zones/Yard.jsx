@@ -37,7 +37,7 @@ export function boulder(seed, detail = 3) {
 }
 
 export const rockGeometries = [boulder(3), boulder(14), boulder(27)]
-export const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8d8794', roughness: 0.9 })
+export const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8c867c', roughness: 0.9 })
 rockMaterial.customProgramCacheKey = () => 'boulder'
 rockMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, surfaces, campfire, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })

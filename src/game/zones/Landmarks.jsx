@@ -14,7 +14,7 @@ import Flag from './bridges/Flag'
 import Walkway from './bridges/Walkway'
 import { frames } from './bridges/frame'
 
-const STONE = '#9a95a8'
+const STONE = '#9a948a'
 const WOOD = '#7a5038'
 
 const at = (id) => { const l = landmark(id); return [l.x, heightAt(l.x, l.z), l.z] }
@@ -80,7 +80,7 @@ function Grove() {
       {stones.map(([sx, sz, h, a], i) => (
         <mesh key={i} position={[sx, heightAt(sx, sz) + h / 2, sz]} rotation-y={-a} scale={[0.7, h, 0.5]} castShadow>
           <boxGeometry />
-          <meshStandardMaterial roughness={0.85} color="#79808a" flatShading />
+          <meshStandardMaterial roughness={0.85} color="#807c74" flatShading />
         </mesh>
       ))}
       <mesh ref={crystal} position={[x, y + 2, z]}>
@@ -111,18 +111,18 @@ function Ruins() {
             </mesh>
             <mesh position-y={h / 2 + 0.3} rotation-z={i % 3 === 1 ? 0.05 : 0} castShadow>
               <cylinderGeometry args={[0.46, 0.56, h, 8]} />
-              <meshStandardMaterial roughness={0.85} color="#b4afbc" flatShading />
+              <meshStandardMaterial roughness={0.85} color="#b5afa3" flatShading />
             </mesh>
           </group>
         )
       })}
       <mesh position={[x - 2, heightAt(x, z - 6) + 6.5, z - 6]} rotation-z={0.03} castShadow>
         <boxGeometry args={[10, 0.7, 1.3]} />
-        <meshStandardMaterial roughness={0.85} color="#a7a2b0" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#a8a296" flatShading />
       </mesh>
       <mesh position={[x + 1, heightAt(x + 1, z + 1) + 0.4, z + 1]} rotation={[0.1, 0.5, 0.2]} castShadow>
         <cylinderGeometry args={[0.5, 0.5, 4, 8]} />
-        <meshStandardMaterial roughness={0.85} color="#b4afbc" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#b5afa3" flatShading />
       </mesh>
       <RigidBody type="fixed" colliders={false}>
         {columns.map(([cx, cz, h], i) => <CylinderCollider key={i} args={[h / 2 + 0.3, 0.72]} position={[cx, heightAt(cx, cz) + h / 2 + 0.3, cz]} />)}

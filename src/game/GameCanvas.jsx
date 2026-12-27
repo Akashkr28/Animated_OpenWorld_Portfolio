@@ -16,6 +16,7 @@ import { NOT_REFLECTED } from './world/mirror'
 import PostEffects from './world/PostEffects'
 import Scatter from './world/Scatter'
 import SnowGround from './world/SnowGround'
+import Beach from './world/Beach'
 import Yard from './zones/Yard'
 import SkyLife from './world/SkyLife'
 import River from './world/River'
@@ -122,6 +123,7 @@ export default function GameCanvas() {
             <Falls />
             <Terrain textureSize={touch ? 1024 : 2048} />
             <SnowGround detail={high} />
+            <Beach detail={!touch} />
             <Scatter dense={!touch} />
             <Yard detail={!touch} />
             <Grass dense={high} />

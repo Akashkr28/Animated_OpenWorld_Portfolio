@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
-import { camera as cameraState, player } from './playerState'
+import { camera as cameraState, player, seeThrough } from './playerState'
 import { arrival } from '../Arrival'
 import { heightAt } from '../world/heightfield'
 import { HOUSE } from '../world/layout'
@@ -109,7 +109,7 @@ export default function FollowCamera() {
     // Shortens the boom when something solid sits between the character and the camera.
     let allowed = o.zoom
     const ray = new rapier.Ray(focus.current, { x: dirX, y: dirY, z: dirZ })
-    const hit = world.castRay(ray, o.zoom + 0.4, true, undefined, undefined, undefined, player.body)
+    const hit = world.castRay(ray, o.zoom + 0.4, true, undefined, undefined, undefined, player.body, (c) => !seeThrough.has(c.handle))
     if (hit) allowed = Math.max(1.1, (hit.timeOfImpact ?? hit.toi) - 0.35)
 
     const rate = allowed < o.dist ? 22 : 3

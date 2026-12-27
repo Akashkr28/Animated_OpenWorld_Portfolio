@@ -14,8 +14,8 @@ export function travel([x, z], zone) {
   game.setFading(true)
   setTimeout(() => {
     player.teleport = { x, z }
-    // Arrive looking at the zone.
-    const dx = zone.x - x, dz = zone.z - z
+    // Arrive looking at the zone, or at whatever it says is worth seeing first.
+    const to = zone.look ?? zone, dx = to.x - x, dz = to.z - z
     if (dx || dz) {
       player.yaw = Math.atan2(dx, dz)
       camera.yaw = player.yaw + Math.PI

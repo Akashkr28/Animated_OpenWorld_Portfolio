@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { islandRadius } from '../game/world/heightfield'
 import { ISLET, LANDMARKS, MOUNTAIN, PATHS, RIVER, SOCIAL, ZONES } from '../game/world/layout'
+import { SEASON_SECONDS } from '../game/world/environment'
 import { player } from '../game/player/playerState'
 import { teleportTo } from '../game/teleport'
 import { zoneText } from '../data/portfolio'
@@ -11,7 +12,20 @@ export const pct = (v) => ((v + WORLD) / (WORLD * 2)) * 100
 const VIEW = 80 // units shown from the player to the minimap's edge
 const ZOOM = WORLD / VIEW
 
+// The map wears the season too, changing over the same few seconds as the island.
+const PALETTE = {
+  spring: { land: '#9fcb66', shore: '#f3dfb0', hill: '#9a958c', peak: '#f4f6fb', river: '#5fd6c6', road: '#ead2a0' },
+  summer: { land: '#5c9a45', shore: '#f1d9a8', hill: '#8d877d', peak: '#eef1f6', river: '#3fc4b6', road: '#ecd09a' },
+  autumn: { land: '#c98f3e', shore: '#ead0a0', hill: '#8b8277', peak: '#eef1f6', river: '#4fa9a4', road: '#f0dcb4' },
+  winter: { land: '#e6ecf4', shore: '#cfd8e4', hill: '#b3bac6', peak: '#ffffff', river: '#9ccbe0', road: '#b9ab98' },
+}
+const SEA = { spring: '#2a80b0', summer: '#1f74a6', autumn: '#2a6788', winter: '#3b6888' }
+const fade = (property) => `${property} ${SEASON_SECONDS}s ease-in-out`
+export const useSea = () => ({ backgroundColor: SEA[useGameStore((s) => s.season) ?? 'summer'], transition: fade('background-color') })
+
 export function MapBase() {
+  const tone = PALETTE[useGameStore((s) => s.season) ?? 'summer']
+  const fill = (key) => ({ fill: tone[key], transition: fade('fill') }), line_ = (key) => ({ stroke: tone[key], transition: fade('stroke') })
   const { shore, roads, river } = useMemo(() => {
     const pts = []
     for (let i = 0; i < 96; i++) {
@@ -23,18 +37,19 @@ export function MapBase() {
   }, [])
   return (
     <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden="true">
-      <polygon points={shore} fill="#7fb85c" stroke="#f1d9a8" strokeWidth="0.8" strokeLinejoin="round" />
-      <circle cx={pct(ISLET.x)} cy={pct(ISLET.z)} r="3.4" fill="#7fb85c" stroke="#f1d9a8" strokeWidth="0.6" />
-      <circle cx={pct(MOUNTAIN.x)} cy={pct(MOUNTAIN.z)} r="8" fill="#8f8a96" />
-      <circle cx={pct(MOUNTAIN.x)} cy={pct(MOUNTAIN.z)} r="3.4" fill="#f4f6fb" />
-      <polyline points={river} fill="none" stroke="#4fd3c1" strokeWidth="1.1" strokeLinejoin="round" />
-      {roads.map((r, i) => <polyline key={i} points={r} fill="none" stroke="#f1d9a8" strokeWidth="0.55" strokeLinejoin="round" />)}
+      <polygon points={shore} style={{ fill: tone.land, stroke: tone.shore, transition: `${fade('fill')}, ${fade('stroke')}` }} strokeWidth="0.8" strokeLinejoin="round" />
+      <circle cx={pct(ISLET.x)} cy={pct(ISLET.z)} r="3.4" style={{ fill: tone.land, stroke: tone.shore, transition: `${fade('fill')}, ${fade('stroke')}` }} strokeWidth="0.6" />
+      <circle cx={pct(MOUNTAIN.x)} cy={pct(MOUNTAIN.z)} r="8" style={fill('hill')} />
+      <circle cx={pct(MOUNTAIN.x)} cy={pct(MOUNTAIN.z)} r="3.4" style={fill('peak')} />
+      <polyline points={river} fill="none" style={line_('river')} strokeWidth="1.1" strokeLinejoin="round" />
+      {roads.map((r, i) => <polyline key={i} points={r} fill="none" style={line_('road')} strokeWidth="0.55" strokeLinejoin="round" />)}
     </svg>
   )
 }
 
 export default function Minimap() {
   const layer = useRef()
+  const sea = useSea()
   const arrow = useRef()
   const visited = useGameStore((s) => s.visited)
   const discovered = useGameStore((s) => s.discovered)
@@ -56,7 +71,7 @@ export default function Minimap() {
 
   return (
     <nav aria-label="Island map" className="hud relative size-32 rounded-full p-1.5 sm:size-40">
-      <div className="relative size-full overflow-clip rounded-full bg-[#1f6f9c] shadow-[inset_0_0_18px_rgb(6_5_22/0.7)]">
+      <div style={sea} className="relative size-full overflow-clip rounded-full shadow-[inset_0_0_18px_rgb(6_5_22/0.7)]">
       <div ref={layer} className="absolute top-0 left-0" style={{ width: `${ZOOM * 100}%`, height: `${ZOOM * 100}%` }}>
         <MapBase />
         <span aria-hidden="true" title="Find me online" className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-[#4aa3ff]" style={{ left: `${pct(SOCIAL.x)}%`, top: `${pct(SOCIAL.z)}%` }} />

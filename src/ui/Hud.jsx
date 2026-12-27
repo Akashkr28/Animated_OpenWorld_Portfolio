@@ -250,7 +250,7 @@ function PocketHud({ openMap, short }) {
   const clock = useGameStore((s) => s.clock)
   const zones = useGameStore((s) => ZONE_IDS.filter((z) => s.visited[z]).length)
   const found = useGameStore((s) => Object.keys(s.discovered).length)
-  const busy = useGameStore((s) => !!s.panel || s.milestone !== null)
+  const busy = useGameStore((s) => !!s.panel || !!s.achievement || s.milestone !== null)
   const PhaseIcon = phaseIcon(phase)
 
   useEffect(() => {
@@ -324,7 +324,7 @@ function Toast() {
       <AnimatePresence mode="wait">
         {toast && (
           <motion.div
-            key={toast.id}
+            key={toast.id} data-cover
             className="w-[min(32rem,calc(100vw-2rem))] text-center"
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.5 }}
@@ -365,7 +365,7 @@ function MilestoneScroll() {
     <div className="absolute top-4 left-1/2 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 max-sm:top-32" aria-live="polite">
       <AnimatePresence mode="wait">
         {m && (
-          <motion.div key={index} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
+          <motion.div key={index} data-cover initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
             <div className="relative z-10 h-3.5 rounded-full bg-gradient-to-b from-[#a4744c] to-[#6b4632] shadow-md" />
             <motion.div
               className="parchment mx-2 overflow-hidden"

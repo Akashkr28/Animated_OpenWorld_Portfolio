@@ -1,4 +1,4 @@
-import { MapBase, pct } from '../Minimap'
+import { MapBase, pct, useSea } from '../Minimap'
 import { LANDMARKS, SOCIAL, ZONES } from '../../game/world/layout'
 import { player } from '../../game/player/playerState'
 import { teleportTo, travel } from '../../game/teleport'
@@ -23,10 +23,11 @@ function Pin({ x, z, label, color, square, onClick }) {
 
 export default function WorldMap() {
   const discovered = useGameStore((s) => s.discovered)
+  const sea = useSea()
   const found = LANDMARKS.filter((l) => discovered[l.id])
   return (
     <>
-      <div className="relative mx-auto aspect-square w-full max-w-[min(30rem,60vh)] overflow-hidden rounded-2xl bg-[radial-gradient(circle,#2a86b5,#164e74)] shadow-[inset_0_0_40px_rgb(6_5_22/0.6)] ring-1 ring-cream/15">
+      <div style={sea} className="relative mx-auto aspect-square w-full max-w-[min(30rem,60vh)] overflow-hidden rounded-2xl bg-[radial-gradient(circle,rgb(255_255_255/0.12),rgb(6_5_22/0.4))] shadow-[inset_0_0_40px_rgb(6_5_22/0.6)] ring-1 ring-cream/15">
         <MapBase />
         {Object.entries(ZONES).map(([id, zone]) => (
           <Pin key={id} x={zone.x} z={zone.z} label={zoneText[id].label} color={zone.color} onClick={() => teleportTo(id)} />

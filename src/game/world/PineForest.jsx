@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PINE_MIX } from './pines'
+import { PINE_MIX, pineKind } from './pines'
 
 const REACH = { full: [34, 88], light: [16, 48] } // metres each level of detail lasts
 const MARGIN = 3 // trees switch back a little later than they switched, so none flicker at the line
@@ -15,14 +15,12 @@ export default function PineForest({ kit, items, dense }) {
   const kinds = useMemo(() => {
     const kinds = PINE_MIX.map(() => [])
     for (const item of items) {
-      let roll = Math.abs(Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453) % 1, k = 0
-      while (k < PINE_MIX.length - 1 && roll > PINE_MIX[k]) roll -= PINE_MIX[k++]
       dummy.position.set(item.x, item.y - 0.12, item.z)
       dummy.rotation.set(0, item.rot, 0)
       dummy.scale.setScalar(item.scale)
       dummy.updateMatrix()
       const shift = Math.sin(item.rot * 7) * 0.07
-      kinds[item.kind ?? k].push({ x: item.x, z: item.z, matrix: dummy.matrix.clone(), color: [item.tint * (1 + shift), item.tint, item.tint * (1 - shift)], level: -1 })
+      kinds[pineKind(item)].push({ x: item.x, z: item.z, matrix: dummy.matrix.clone(), color: [item.tint * (1 + shift), item.tint, item.tint * (1 - shift)], level: -1 })
     }
     return kinds
   }, [items])

@@ -70,18 +70,6 @@ export function signTexture({ name, title, tagline }) {
   return toTexture(canvas)
 }
 
-export function numberTexture(n) {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const ctx = canvas.getContext('2d')
-  ctx.font = `800 92px ${DISPLAY}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#fff4e3'
-  ctx.fillText(String(n), 64, 70)
-  return toTexture(canvas)
-}
-
 // Vertical fade used by the light beams.
 export function fadeTexture() {
   const canvas = document.createElement('canvas')

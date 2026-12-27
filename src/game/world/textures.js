@@ -27,6 +27,10 @@ export const surfaces = {
   uSurfColor: stack([GREY, GREY, GREY, GREY, GREY], true),
   uSurfDetail: stack([FLAT, FLAT, FLAT, FLAT, FLAT, OPEN, OPEN], false),
 }
+// The ground's six layers: grass, clover, soil, path, sand and shells. The detail stack has the normal
+// map in red and green and height in blue.
+const GROUND = ['grass', 'clover', 'soil', 'path', 'sand', 'shell']
+export const groundMaps = { uGroundColor: stack(GROUND.map(() => GREY), true), uGroundDetail: stack(GROUND.map(() => [128, 128, 128, 255]), false) }
 export const snowMap = { uSnowMap: flat([128, 128, 128, 255]) }
 export const canvasMap = { uCanvas: flat([128, 128, 128, 255]) }
 export const scratchMap = { uScratches: flat([0, 0, 0, 255]) }
@@ -84,6 +88,8 @@ async function fill(uniform, name) {
 Promise.allSettled([
   fillStack(surfaces.uSurfColor, ['wood-color', 'shake-color', 'stone-color', 'metal-color', 'bark-color']),
   fillStack(surfaces.uSurfDetail, ['wood-normal', 'shake-normal', 'stone-normal', 'metal-normal', 'bark-normal', 'occlusion', 'metal-mask']),
+  fillStack(groundMaps.uGroundColor, GROUND.map((n) => `ground-${n}-color`)),
+  fillStack(groundMaps.uGroundDetail, GROUND.map((n) => `ground-${n}-detail`)),
   fill(snowMap.uSnowMap, 'snow'),
   fill(canvasMap.uCanvas, 'canvas'),
   fill(scratchMap.uScratches, 'scratches'),

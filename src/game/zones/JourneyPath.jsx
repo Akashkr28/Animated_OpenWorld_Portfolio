@@ -1,44 +1,51 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { Object3D } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useFrame } from '@react-three/fiber'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
-import * as THREE from 'three'
-import { heightAt } from '../world/heightfield'
+import { heightAt, mulberry32 } from '../world/heightfield'
 import { stones, ZONES } from '../world/layout'
-import { numberTexture } from '../world/labels'
+import { env } from '../world/environment'
+import { snow } from './cabin/materials'
+import { boulder, rockMaterial } from './Yard'
+import { stoneCap, stoneGeometry, stoneMaterial } from './journey/standingStone'
 import { zoneText } from '../../data/portfolio'
 import { useGameStore } from '../../store/useGameStore'
 import ZoneMarker from './ZoneMarker'
 
-const DORMANT = new THREE.Color('#8f89a1')
-const AWAKE = new THREE.Color('#c8b6ff')
+const packing = [boulder(7, 1), boulder(21, 1)], place = new Object3D()
 
 function Stone({ stone }) {
-  const body = useRef()
-  const aura = useRef()
-  const number = useRef()
   const revealed = useGameStore((s) => !!s.milestonesSeen[stone.index])
-  const texture = useMemo(() => numberTexture(stone.index + 1), [stone.index])
-  const y = heightAt(stone.x, stone.z)
-
+  const winter = useRef()
+  const y = heightAt(stone.x, stone.z), yaw = Math.atan2(stone.triggerX - stone.x, stone.triggerZ - stone.z)
+  const parts = useMemo(() => {
+    const rand = mulberry32(stone.index * 7 + 3)
+    const geometry = stoneGeometry(stone.index * 13 + 5)
+    return {
+      geometry, material: stoneMaterial(stone.index + 1),
+      cap: stoneCap(geometry, 1100 + stone.index),
+      foot: mergeGeometries(Array.from({ length: 6 }, (_, k) => {
+        const a = (k / 6) * 6.283 + rand(), r = 0.62 + rand() * 0.22
+        place.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r * 0.7)
+        place.rotation.set(rand(), rand() * 6, rand())
+        place.scale.setScalar(0.13 + rand() * 0.13)
+        place.updateMatrix()
+        return packing[k % 2].clone().applyMatrix4(place.matrix)
+      })),
+    }
+  }, [stone.index])
+  useEffect(() => () => { parts.geometry.dispose(); parts.material.dispose(); parts.cap.dispose(); parts.foot.dispose() }, [parts])
   useFrame((_, dt) => {
-    const k = 1 - Math.exp(-3 * dt)
-    body.current.material.color.lerp(revealed ? AWAKE : DORMANT, k)
-    aura.current.material.opacity += ((revealed ? 0.55 : 0) - aura.current.material.opacity) * k
+    const awake = parts.material.userData.awake
+    awake.value += ((revealed ? 1 : 0) - awake.value) * (1 - Math.exp(-2.5 * dt))
+    winter.current.visible = env.seasonMix.winter > 0.02
   })
-
   return (
-    <group position={[stone.x, y, stone.z]}>
-      <mesh ref={body} position-y={1} scale={[0.72, 1.35, 0.55]} rotation-y={stone.index} castShadow>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial roughness={0.85} flatShading color={DORMANT} />
-      </mesh>
-      <mesh ref={aura} position-y={0.12} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[1.05, 1.45, 24]} />
-        <meshBasicMaterial color="#c8b6ff" transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <sprite ref={number} position-y={2.95} scale={0.95}>
-        <spriteMaterial map={texture} transparent depthWrite={false} fog={false} />
-      </sprite>
+    <group position={[stone.x, y, stone.z]} rotation-y={yaw}>
+      <mesh geometry={parts.geometry} material={parts.material} castShadow receiveShadow />
+      <mesh geometry={parts.foot} material={rockMaterial} receiveShadow />
+      <mesh ref={winter} geometry={parts.cap} material={snow} receiveShadow />
     </group>
   )
 }

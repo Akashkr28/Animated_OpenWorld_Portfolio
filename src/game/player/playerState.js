@@ -15,3 +15,6 @@ export const player = {
 }
 
 export const camera = { yaw: 0 }
+
+// Colliders the camera looks past: trees clear themselves out of the way instead (see trees.js).
+export const seeThrough = new Set()

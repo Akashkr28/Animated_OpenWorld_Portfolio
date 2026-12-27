@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import SharedShader from './SharedShader'
 import { env } from './environment'
-import { HOUSE, insideHouse, LANDMARKS, porchHeight } from './layout'
+import { HOUSE, insideHouse, porchHeight } from './layout'
 import { heightAt, mulberry32 } from './heightfield'
 import { world } from './uniforms'
 import { player } from '../player/playerState'
@@ -29,7 +29,7 @@ const SHELTER = /* glsl */ `
 function Rain({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight,
+    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uSpring: world.uSpring, uAutumn: world.uAutumn,
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(3)
@@ -189,11 +189,13 @@ function Splashes({ count = 110 }) {
   useFrame((_, dt) => {
     // Snow doesn't splash.
     const rain = env.rain * (1 - env.seasonMix.winter)
-    mesh.current.visible = rain > 0.04
+    // As many as there are drops still falling, so the last ring goes with the last of the rain.
+    const active = Math.round(count * Math.min(1, rain * 1.1) * Math.min(1, rain * 2.5))
+    mesh.current.visible = active > 0 || drops.some((d) => d.age < 1)
     if (!mesh.current.visible) return
     drops.forEach((d, i) => {
       d.age += dt / d.life
-      if (d.age >= 1 && Math.random() < rain * 0.85) {
+      if (d.age >= 1 && i < active && Math.random() < 0.85) {
         d.x = player.position.x + (Math.random() - 0.5) * 34
         d.z = player.position.z + (Math.random() - 0.5) * 34
         d.y = insideHouse(d.x, d.z, EAVES) || porchHeight(d.x, d.z) ? -50 : Math.max(heightAt(d.x, d.z), 0) + 0.06
@@ -311,14 +313,18 @@ function WindParticles({ count }) {
             gl_Position = projectionMatrix * viewMatrix * vec4(p + offset, 1.0);
           }`}
         fragmentShader={/* glsl */ `
-          uniform float uNight;
+          uniform float uNight, uSpring, uAutumn;
           varying vec2 vUv;
           varying vec4 vSeed;
           varying float vFade;
           void main() {
             float dim = 1.0 - uNight * 0.7;
             if (length(vUv) > 1.02) discard;
-            vec3 c = vSeed.x > 0.55 ? vec3(1.0, 0.6, 0.7) : mix(vec3(0.42, 0.68, 0.32), vec3(0.85, 0.62, 0.25), vSeed.y);
+            // Petals in spring, turned leaves in autumn, and only a few green scraps in summer.
+            if (vSeed.w > 0.25 + (uSpring + uAutumn) * 0.75) discard;
+            vec3 green = mix(vec3(0.16, 0.34, 0.08), vec3(0.4, 0.44, 0.14), vSeed.y);
+            vec3 c = mix(green, vec3(1.0, 0.6, 0.7), uSpring * step(0.45, vSeed.x));
+            c = mix(c, mix(vec3(0.75, 0.16, 0.04), vec3(0.9, 0.5, 0.08), vSeed.y), uAutumn);
             gl_FragColor = vec4(c * dim, vFade);
             #include <colorspace_fragment>
           }`}
@@ -361,17 +367,12 @@ function Rainbow() {
   )
 }
 
-function Fireflies({ count = 160 }) {
+function Fireflies({ count = 640 }) {
   const geometry = useMemo(() => {
     const rand = mulberry32(77)
-    const spots = LANDMARKS.filter((l) => ['grove', 'cove', 'windmill'].includes(l.id))
-    const positions = [], sizes = [], phases = []
+    const positions = new Array(count * 3).fill(-999), sizes = [], phases = []
     for (let i = 0; i < count; i++) {
-      const home = i % 2 ? spots[i % spots.length] : { x: 0, z: 16 }
-      const a = rand() * 6.28, r = rand() * (i % 2 ? 26 : 62)
-      const x = home.x + Math.cos(a) * r, z = home.z + Math.sin(a) * r
-      positions.push(x, heightAt(x, z) + 0.6 + rand() * 2.2, z)
-      sizes.push(0.22 + rand() * 0.2)
+      sizes.push(0.5 + rand() * 0.4)
       phases.push(rand() * 40)
     }
     const g = new THREE.BufferGeometry()
@@ -380,9 +381,25 @@ function Fireflies({ count = 160 }) {
     g.setAttribute('aPhase', new THREE.Float32BufferAttribute(phases, 1))
     return g
   }, [count])
-  const uniforms = useMemo(() => ({ uTime: world.uTime, uNight: world.uNight, uRain: world.uRain }), [])
+  const uniforms = useMemo(() => ({ uTime: world.uTime, uNight: world.uNight, uRain: world.uRain, uSummer: world.uSummer }), [])
+  // They keep to the grass round the visitor. One left behind turns up again somewhere ahead.
+  const points = useRef()
+  useFrame(() => {
+    points.current.visible = env.night * env.seasonMix.summer > 0.02
+    if (!points.current.visible) return
+    const at = geometry.attributes.position, { x, z } = player.position
+    for (let i = 0; i < count; i++) {
+      const fresh = at.getY(i) < -900
+      if (!fresh && Math.hypot(at.getX(i) - x, at.getZ(i) - z) < 27) continue
+      const a = Math.random() * 6.283, r = fresh ? 2.5 + Math.sqrt(Math.random()) * 24 : 20 + Math.random() * 6
+      const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r, ground = heightAt(nx, nz)
+      if (ground < 0.8) continue
+      at.setXYZ(i, nx, ground + 0.9 + Math.random() * 1.9, nz)
+      at.needsUpdate = true
+    }
+  })
   return (
-    <points geometry={geometry} frustumCulled={false}>
+    <points ref={points} geometry={geometry} frustumCulled={false}>
       <SharedShader
         transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uniforms}
         vertexShader={/* glsl */ `
@@ -391,18 +408,18 @@ function Fireflies({ count = 160 }) {
           varying float vBlink;
           void main() {
             vec3 p = position + vec3(sin(uTime * 0.5 + aPhase) * 1.4, sin(uTime * 0.8 + aPhase * 1.3) * 0.5, cos(uTime * 0.45 + aPhase) * 1.4);
-            vBlink = smoothstep(0.1, 0.9, sin(uTime * 1.6 + aPhase * 3.0));
+            vBlink = smoothstep(-0.35, 0.7, sin(uTime * 1.3 + aPhase * 3.0));
             vec4 mv = viewMatrix * vec4(p, 1.0);
             gl_PointSize = aSize * 300.0 / max(-mv.z, 1.0);
             gl_Position = projectionMatrix * mv;
           }`}
         fragmentShader={/* glsl */ `
-          uniform float uNight, uRain;
+          uniform float uNight, uRain, uSummer;
           varying float vBlink;
           void main() {
             float r = length(gl_PointCoord - 0.5) * 2.0;
-            float a = pow(max(1.0 - r, 0.0), 2.0) * uNight * (1.0 - uRain) * vBlink;
-            gl_FragColor = vec4(vec3(0.75, 1.0, 0.4) * a, 1.0);
+            float a = (pow(max(1.0 - r, 0.0), 2.4) * 0.55 + 1.0 - smoothstep(0.08, 0.24, r)) * uNight * (1.0 - uRain) * uSummer * vBlink;
+            gl_FragColor = vec4(mix(vec3(0.62, 0.9, 0.2), vec3(1.0, 0.95, 0.6), 1.0 - smoothstep(0.05, 0.35, r)) * a, 1.0);
           }`}
       />
     </points>

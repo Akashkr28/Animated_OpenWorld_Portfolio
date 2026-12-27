@@ -10,7 +10,7 @@ export const DOOR_W = 1.6, DOOR_H = 2.5
 export const HINGE = { x: W / 2 - 0.06, z: -DOOR_W / 2 + 0.06 }
 
 const PLANK = '#b98763', PLANK_DARK = '#9f7050', TRIM = '#6a4532', CREAM = '#f0dcbc'
-const STONES = ['#8d86a3', '#9a93ad', '#7d7697', '#a39a9f']
+const STONES = ['#8f887e', '#9c958a', '#7b746b', '#a69d90']
 const SHINGLES = ['#b9503c', '#c65d45', '#a74435', '#cf6b4d']
 const BRICKS = ['#a5563f', '#b5654a', '#934a38', '#a96a55']
 const TEAL = '#2b9488'
@@ -21,7 +21,7 @@ const SURFACES = new Map([
   ...[PLANK, PLANK_DARK, TRIM].map((c) => [c, [WOOD, 0]]),
   ...[TEAL, CREAM, '#23786f', '#2fb7a8', '#259a8d', '#34c2b2'].map((c) => [c, [WOOD, 1]]),
   ...[...SHINGLES, '#7a5238', '#6a4630', '#dfb986'].map((c) => [c, [SHAKE, 0]]),
-  ...[...STONES, ...BRICKS, '#6f6888', '#cdbfb2', '#8f4b39'].map((c) => [c, [STONE, 0]]),
+  ...[...STONES, ...BRICKS, '#6c665e', '#cdbfb2', '#8f4b39'].map((c) => [c, [STONE, 0]]),
   ...[IRON, BRASS, BRASS_PALE].map((c) => [c, [METAL, 0]]),
 ])
 export const surfaceOf = (hex) => SURFACES.get(hex) ?? [PLAIN, 0]
@@ -315,7 +315,7 @@ function chimney(m) {
       })
     }
   }
-  m.box([size + 0.22, 0.13, size + 0.2], [x, top, z], '#8d86a3', { bevel: 0.035, wobble: 0.015 })
+  m.box([size + 0.22, 0.13, size + 0.2], [x, top, z], '#8f887e', { bevel: 0.035, wobble: 0.015 })
   m.add(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 8), '#a5563f', { at: [x - 0.16, top + 0.25, z + 0.05] })
   m.add(new THREE.CylinderGeometry(0.11, 0.14, 0.3, 8), '#8f4b39', { at: [x + 0.2, top + 0.2, z - 0.08] })
 }
@@ -328,13 +328,13 @@ function doorway(m) {
   }
   m.box([0.3, 0.07, DOOR_W], [x - 0.09, DOOR_H - 0.03, 0], PLANK_DARK, { bevel: 0.012 })
   m.box([0.13, 0.19, DOOR_W + 0.44], [x + 0.08, DOOR_H + 0.07, 0.02], TRIM, { bevel: 0.035 })
-  m.box([0.36, PORCH.height + 0.02, DOOR_W], [x - 0.09, PORCH.height / 2, 0], '#7d7697', { bevel: 0.02 }) // threshold
+  m.box([0.36, PORCH.height + 0.02, DOOR_W], [x - 0.09, PORCH.height / 2, 0], '#7b746b', { bevel: 0.02 }) // threshold
 }
 
 function porch(m) {
   const x = W / 2, { height, half, reach } = PORCH
   // Deck: loose boards over a stone footing.
-  m.box([reach - 0.16, height - 0.02, half * 2 - 0.2], [x + reach / 2 - 0.04, height / 2 - 0.05, 0], '#6f6888', { bevel: 0.03 })
+  m.box([reach - 0.16, height - 0.02, half * 2 - 0.2], [x + reach / 2 - 0.04, height / 2 - 0.05, 0], '#6c665e', { bevel: 0.03 })
   const boards = 8
   for (let i = 0; i < boards; i++) m.box([reach / boards - 0.014, 0.075, half * 2 + (m.rand() - 0.5) * 0.09], [x + (reach * (i + 0.5)) / boards, height - 0.038, (m.rand() - 0.5) * 0.03], i % 3 === 1 ? PLANK_DARK : PLANK, { bevel: 0.018, shade: 0.1 })
   // Two stone steps set into the ground, each made of a few slabs.

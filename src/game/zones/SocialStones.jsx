@@ -7,13 +7,14 @@ import { SOCIAL, socialStones } from '../world/layout'
 import { pillLabel } from '../world/labels'
 import { env } from '../world/environment'
 import { world } from '../world/uniforms'
+import Label from './Label'
 import { useGameStore } from '../../store/useGameStore'
 
 // The carved face is pale and the cut sides darker, so each logo reads like chiselled stone.
-const FACE = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#dcd6e8', flatShading: true })
-const SIDES = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#8f88a8', flatShading: true })
-const PLINTH = '#7d7697'
-const STEP = '#a39db6'
+const FACE = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#e2ddd2', flatShading: true })
+const SIDES = new THREE.MeshStandardMaterial({ roughness: 0.9, color: '#958e83', flatShading: true })
+const PLINTH = '#7b746b'
+const STEP = '#a69f93'
 
 // Each logo is a set of flat shapes on a 1-unit grid, extruded to different depths so the
 // carving catches the light. Holes are cut straight through.
@@ -94,16 +95,15 @@ function Monument({ stone }) {
   const inlay = useMemo(() => new THREE.MeshBasicMaterial({ color: stone.color }), [stone.color])
   const base = useMemo(() => new THREE.Color(stone.color), [stone.color])
   const logo = useRef()
-  const tag = useRef()
   const ring = useRef()
   const id = `social-${stone.kind}`
+  const isNear = () => useGameStore.getState().nearby?.id === id
 
   useFrame((_, dt) => {
-    const near = useGameStore.getState().nearby?.id === id
+    const near = isNear()
     // The inlay is a soft stripe by day and a lit band at night, brighter when you step up.
     inlay.color.copy(base).multiplyScalar(0.7 + env.dark * 0.1 + (near ? 0.2 : 0))
     logo.current.position.y = THREE.MathUtils.damp(logo.current.position.y, near ? 2.32 : 2.2, 6, dt)
-    tag.current.material.opacity = THREE.MathUtils.damp(tag.current.material.opacity, near ? 1 : 0.75, 6, dt)
     ring.current.material.opacity = THREE.MathUtils.damp(ring.current.material.opacity, near ? 0.85 : 0.25 + env.dark * 0.35, 6, dt)
     logo.current.rotation.y = THREE.MathUtils.damp(logo.current.rotation.y, near ? Math.sin(world.uTime.value * 0.8) * 0.12 : 0, 3, dt)
   })
@@ -132,9 +132,7 @@ function Monument({ stone }) {
       <group ref={logo} position-y={2.2} scale={1.9}>
         {parts.map((g, i) => <mesh key={i} geometry={g} material={[FACE, SIDES]} castShadow receiveShadow />)}
       </group>
-      <sprite ref={tag} position-y={3.75} scale={[0.6 * label.aspect, 0.6, 1]}>
-        <spriteMaterial map={label.texture} transparent opacity={0.75} depthWrite={false} fog={false} />
-      </sprite>
+      <Label texture={label.texture} aspect={label.aspect} position={[0, 3.75, 0]} size={0.6} opacity={(d) => (isNear() ? 1 : 0.8) * (1 - THREE.MathUtils.smoothstep(d, 26, 38))} />
     </group>
   )
 }
@@ -144,9 +142,9 @@ export default function SocialStones() {
   return (
     <>
       {socialStones.map((stone) => <Monument key={stone.kind} stone={stone} />)}
-      <sprite position={[SOCIAL.x, heightAt(SOCIAL.x, SOCIAL.z) + 5.8, SOCIAL.z]} scale={[0.85 * sign.aspect, 0.85, 1]}>
-        <spriteMaterial map={sign.texture} transparent depthWrite={false} fog={false} />
-      </sprite>
+      <group position={[SOCIAL.x, heightAt(SOCIAL.x, SOCIAL.z), SOCIAL.z]}>
+        <Label texture={sign.texture} aspect={sign.aspect} position={[0, 5.8, 0]} size={0.85} opacity={(d) => 1 - THREE.MathUtils.smoothstep(d, 42, 58)} />
+      </group>
       <RigidBody type="fixed" colliders={false}>
         {socialStones.map((s) => (
           <CylinderCollider key={s.kind} args={[1.2, 1.15]} position={[s.x, heightAt(s.x, s.z) + 1, s.z]} />

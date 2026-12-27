@@ -309,12 +309,15 @@ function blossom(rand, dense) {
 function palm(rand, dense) {
   const m = new TreeMesh()
   const height = 7 + rand() * 1.8, bend = 1.2 + rand() * 1.1
-  const trunk = Array.from({ length: 8 }, (_, i) => {
-    const t = i / 7
+  // Every old frond left a ring, each one flaring out a little over the next.
+  const rings = dense ? 20 : 7
+  const trunk = Array.from({ length: rings + 1 }, (_, i) => {
+    const t = i / rings
     return V(t * t * bend, t * height, 0)
   })
-  m.tube(trunk, [0.32, 0.23, 0.2, 0.18, 0.17, 0.16, 0.15, 0.13], tint('#c2a682', 1.2))
-  const top = trunk[7]
+  const girth = trunk.map((_, i) => { const t = i / rings; return (0.145 + 0.075 * (1 - t) + 0.13 * Math.exp(-t * 11)) * (dense ? (i % 2 ? 1.09 : 0.93) : 1) })
+  m.tube(trunk, girth, tint('#a8947a', 1.05), dense ? 8 : 7)
+  const top = trunk[rings]
   const count = dense ? 15 : 10
   for (let i = 0; i < count; i++) {
     const angle = i * 2.4 + rand() * 0.3
@@ -355,7 +358,7 @@ function foliageMaterial(map, sway, kind) {
     bend(shader, renderer)
     Object.assign(shader.uniforms, {
       uFocus: world.uFocus, uSunDir: world.uSunDir, uSunColor: world.uSunColor, uNight: world.uNight, uCloud: world.uCloud,
-      uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow,
+      uSpring: world.uSpring, uSummer: world.uSummer, uAutumn: world.uAutumn, uSnow: world.uSnow,
     })
     shader.uniforms.uSnowMap = snowMap.uSnowMap
     if (kind === 'pine') withCoat(shader)
@@ -363,17 +366,18 @@ function foliageMaterial(map, sway, kind) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${SEASON_GLSL}
-        uniform float uFocus, uNight, uCloud;
+        uniform float uFocus, uNight, uCloud, uSummer;
         uniform vec3 uSunDir, uSunColor;
-        varying float vLeaf;
+        varying float vLeaf, vTip;
         uniform sampler2D uSnowMap;
         ${kind === 'pine' ? 'varying float vCoat;' : 'varying float vBeat;'}`)
       // Dissolves anything between the camera and the character, so the woods stay playable.
       .replace('#include <map_fragment>', `
         vec3 viewPos = -vViewPosition;
-        float nearer = 1.0 - smoothstep(uFocus - 1.2, uFocus + 0.4, -viewPos.z);
-        float corridor = 1.0 - smoothstep(1.3, 3.4, length(viewPos.xy));
-        float hide = max(nearer * corridor, 1.0 - smoothstep(1.2, 3.2, -viewPos.z));
+        // Right up to him and a step past, so he's never left among the last few boughs.
+        float nearer = 1.0 - smoothstep(uFocus + 0.5, uFocus + 1.5, -viewPos.z);
+        float corridor = 1.0 - smoothstep(2.0, 4.0, length(viewPos.xy));
+        float hide = max(nearer * corridor, 1.0 - smoothstep(3.0, 6.0, -viewPos.z));
         // It goes a leaf-sized patch at a time. Fading by pixel showed up as a grid of dots.
         vec3 clearAt = seasonWorldPos(-vViewPosition);
         float patch_ = texture2D(uSnowMap, (clearAt.xz + clearAt.yy * vec2(0.8, 0.6)) / 2.1).b * 0.7 + texture2D(uSnowMap, (clearAt.zy + clearAt.xx * 0.7) / 0.9).b * 0.3;
@@ -386,8 +390,12 @@ function foliageMaterial(map, sway, kind) {
         ${kind === 'blossom' ? `
         // Blossom is pink only in spring. The rest of the year these are ordinary leafy trees.
         float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-        diffuseColor.rgb = mix(vec3(0.24, 0.5, 0.2) * (0.5 + l * 1.3), diffuseColor.rgb, uSpring) ;` : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.5, 0.2) * (0.5 + l * 1.3), (1.0 - uSpring) * vLeaf) ;` : ''}
+        ${kind === 'pine' ? `// Fresh growth at the end of each bough is paler and yellower.
+        if (vCoat < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.6, 1.24, 0.86), (diffuseColor.rgb + vec3(0.014, 0.02, 0.002)) * vec3(3.1, 2.1, 1.05), smoothstep(0.55, 1.0, vTip) * (0.45 + vCoat * 0.4));` : ''}
         ${kind === 'pine' ? 'if (vCoat > 1.5 && vCoat < 2.5 && uSnow < 0.12) discard;\n        if (vCoat > 1.5) diffuseColor = vec4(vColor.rgb, 1.0);' : ''}
+        // New leaves are pale and yellowish. By high summer they've darkened and thickened.
+        diffuseColor.rgb *= mix(vec3(1.0), ${kind === 'pine' ? 'vec3(1.28, 1.16, 0.95), uSpring * vLeaf) * mix(vec3(1.0), vec3(0.78, 0.86, 0.84), uSummer * vLeaf)' : kind === 'blossom' ? 'vec3(0.2, 0.29, 0.15), uSummer * vLeaf)' : 'vec3(1.5, 1.32, 0.8), uSpring * vLeaf) * mix(vec3(1.0), vec3(0.5, 0.64, 0.45), uSummer * vLeaf)'};
         ${kind === 'leafy' || kind === 'blossom' ? `
         diffuseColor.rgb = autumnLeaves(diffuseColor.rgb, seasonAt, uAutumn * vLeaf);
 ` : ''}`)
@@ -415,6 +423,13 @@ function foliageMaterial(map, sway, kind) {
         float facing = max(dot(normalize(vViewPosition), -sunView), 0.0);
         float glow = pow(facing, 3.0) * vLeaf * (1.0 - uNight) * (1.0 - uCloud * 0.8);
         outgoingLight += diffuseColor.rgb * uSunColor * vec3(1.0, 1.04, 0.82) * glow * 0.75;
+        // Needles and leaves aren't solid. Sun strikes the far side and comes through, tinted, most of all
+        // out at the tips. Light also comes back up off the ground, so the undersides are never black.
+        vec3 leafN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+        float through = max(dot(leafN, -uSunDir) * 0.7 + 0.3, 0.0), day = 1.0 - uNight, up_ = smoothstep(-0.02, 0.2, uSunDir.y);
+        outgoingLight += diffuseColor.rgb * uSunColor * vec3(1.08, 1.12, 0.62) * through * up_ * vLeaf * (0.16 + vTip * 0.4) * (1.0 - uCloud * 0.75);
+        vec3 bounce = mix(vec3(0.42, 0.45, 0.3), vec3(0.62, 0.66, 0.72), uSnow) * day * (1.0 - uCloud * 0.35) + vec3(0.1, 0.15, 0.27) * uNight;
+        outgoingLight += diffuseColor.rgb * bounce * (0.75 - leafN.y * 0.35) * mix(0.55, 1.0, vLeaf);
         #include <opaque_fragment>`)
   }
   return material

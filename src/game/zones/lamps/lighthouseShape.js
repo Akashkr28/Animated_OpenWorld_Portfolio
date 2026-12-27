@@ -9,7 +9,7 @@ import { lanternSnow, peakSnow } from './lampShape'
 
 // The Contact Tower. Heights are from the ground, and the door faces +z, toward the mailbox.
 export const TOP = 12, LENS_AT = 13.35
-const CREAM = '#efe2cd', CORAL = '#cf5b43', TEAL = '#2b9488', NAVY = '#34355c', REDDISH = '#b84f3a', DARK = '#6f6888'
+const CREAM = '#efe2cd', CORAL = '#cf5b43', TEAL = '#2b9488', NAVY = '#34355c', REDDISH = '#b84f3a', DARK = '#6c665e'
 const SURFACES = [[NAVY, [METAL, 0]], [REDDISH, [METAL, 0]], [TEAL, [WOOD, 1]], [CREAM, [STONE, 0]], [DARK, [STONE, 0]]]
 const BANDS = [[CREAM, 0], [CORAL, 3], [CREAM, 6], [CORAL, 9]], COURSE = 0.13, ROUND = 60
 const radius = (y) => 1.8 + 1.16 * (1 - Math.min(1, y / TOP)) ** 1.55

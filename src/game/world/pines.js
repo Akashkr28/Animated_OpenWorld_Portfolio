@@ -136,10 +136,10 @@ function farPine(shape, seed) {
     for (let i = 0; i <= sides * 2; i++) {
       const j = i % (sides * 2), a = turn + (j / (sides * 2)) * Math.PI * 2, tooth = j % 2 ? 0.68 : 1
       const p = at(y).add(V(Math.cos(a) * r * tooth, j % 2 ? 0.12 * tall : -0.1 * tall, Math.sin(a) * r * tooth)), out = V(Math.cos(a), 0, Math.sin(a))
-      m.put(p, out.clone().addScaledVector(UP, 0.75).normalize(), tint('#2c5b39', 0.75 + t * 0.35), BARK, 0.5, 0.5, 0, 0.5, SOLID)
+      m.put(p, out.clone().addScaledVector(UP, 0.75).normalize(), tint(j % 2 ? '#3a7046' : '#5b9258', 0.95 + t * 0.35), BARK, 0.5, 0.5, 0, 0.5, SOLID)
     }
-    const top = m.put(at(Math.min(height, y + tall)), UP.clone(), tint('#35683f', 0.8 + t * 0.35), BARK, 0.5, 0.5, 0, 0.5, SOLID)
-    const under = m.put(at(y + tall * 0.2), UP.clone().negate(), tint('#0c1a12'), BARK, 0.5, 0.5, 0, 0.5, UNDER)
+    const top = m.put(at(Math.min(height, y + tall)), UP.clone(), tint('#3f7a49', 0.95 + t * 0.35), BARK, 0.5, 0.5, 0, 0.5, SOLID)
+    const under = m.put(at(y + tall * 0.2), UP.clone().negate(), tint('#24402b'), BARK, 0.5, 0.5, 0, 0.5, UNDER)
     for (let i = 0; i < sides * 2; i++) { m.indices.push(start + i + 1, start + i, top); m.indices.push(start + i, start + i + 1, under) }
   }
   return m.geometry()
@@ -148,5 +148,13 @@ function farPine(shape, seed) {
 // Five kinds, each at three levels of detail, near to far.
 export const buildPines = (dense) => SHAPES.map((shape, i) => [pine(shape, 300 + i, dense ? 2 : 1), pine(shape, 300 + i, 1), farPine(shape, 300 + i)])
 
-// How often each kind turns up.
+// How often each kind turns up, and how wide it is to walk into: not just the trunk but the dense
+// middle of its lowest boughs, so nobody can stand inside one.
 export const PINE_MIX = [0.26, 0.22, 0.24, 0.12, 0.16]
+const GIRTH = [0.95, 1.35, 1.0, 0.6, 0.75]
+export function pineKind(item) {
+  let roll = Math.abs(Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453) % 1, k = 0
+  while (k < PINE_MIX.length - 1 && roll > PINE_MIX[k]) roll -= PINE_MIX[k++]
+  return item.kind ?? k
+}
+export const pineGirth = (item) => GIRTH[pineKind(item)] * item.scale

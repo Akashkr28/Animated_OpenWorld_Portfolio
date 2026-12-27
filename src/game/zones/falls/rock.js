@@ -70,7 +70,7 @@ cliffMaterial.onBeforeCompile = (shader) => {
       vec2 flat_ = normalize(vec2(-faces.z, faces.x) + 1e-4);
       float run_ = dot(vOn.xz, flat_) * 0.85 + vOwn * 5.0 + (rough_.x - 0.5) * 1.6;
       float crack = (1.0 - smoothstep(0.004, 0.03, abs(fract(run_) - 0.5) * (0.6 + rough_.y))) * step(0.42, fract(sin(floor(run_) * 12.7 + floor(bed * 0.35) * 3.1) * 437.5)) * upright * close_;
-      diffuseColor.rgb *= vec3(0.235, 0.215, 0.235) * mix(0.78, 1.22, soft_ * 0.6 + rough_.y * 0.5) * stone * mix(0.55, 1.0, open_);
+      diffuseColor.rgb *= vec3(0.25, 0.229, 0.2) * mix(0.78, 1.22, soft_ * 0.6 + rough_.y * 0.5) * stone * mix(0.55, 1.0, open_);
       shut = (1.0 - line_ * 0.55) * (1.0 - crack * 0.75);
       diffuseColor.rgb *= shut;
       lean3.y += line_ * 0.5 * sign(fract(bed) - 0.5);

@@ -18,8 +18,9 @@ export const world = {
   uFocus: { value: 7.6 }, // camera-to-character distance
   uFogNear: { value: 90 },
   uFogFar: { value: 430 },
-  // Seasons, each 0 to 1 and blended while the season turns. Summer is when all three are 0.
+  // Seasons, each 0 to 1. Together they always add up to 1, also while one turns into the next.
   uSpring: { value: 0 },
+  uSummer: { value: 0 },
   uAutumn: { value: 0 },
   uSnow: { value: 0 },
 }
@@ -33,8 +34,9 @@ export const SEASON_GLSL = /* glsl */ `
   // Leaves turn amber, gold and red, one colour per tree-sized patch.
   vec3 autumnLeaves(vec3 c, vec3 at, float amount) {
     float h = seasonHash(floor(at.xz * 0.2));
-    vec3 leaf = mix(vec3(0.92, 0.36, 0.08), vec3(0.95, 0.66, 0.12), h);
-    leaf = mix(leaf, vec3(0.7, 0.13, 0.08), step(0.78, h));
+    float inside = seasonHash(floor(at.xz * 1.3) + floor(at.y * 1.1)); // and not every leaf of it at once
+    vec3 leaf = h < 0.36 ? vec3(0.9, 0.34, 0.05) : h < 0.72 ? vec3(0.72, 0.1, 0.045) : vec3(0.94, 0.55, 0.08);
+    leaf = mix(leaf, h < 0.36 ? vec3(0.95, 0.52, 0.09) : h < 0.72 ? vec3(0.88, 0.26, 0.05) : vec3(0.92, 0.4, 0.06), inside * 0.8);
     float light = dot(c, vec3(0.3, 0.59, 0.11));
     return mix(c, leaf * (0.45 + light * 1.4), amount);
   }
@@ -62,7 +64,10 @@ export function addSeasonal(material, { dry = false } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SEASON_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        ${dry ? 'diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn);' : ''}
+        ${dry ? `diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn);
+        // Plants don't stay green under snow. They go the colour of straw, rimed with frost.
+        float frost_ = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.37, 0.28), vec3(0.8, 0.85, 0.92), 0.62) * (0.6 + frost_ * 1.1), uSnow * 0.95);` : ''}
         diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.92);`)
   }
   return material
@@ -87,8 +92,10 @@ export function addSway(material, strength = 0.05) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime, uWind;\nuniform vec2 uWindDir;')
       .replace('#include <project_vertex>', `
-        vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         vec3 root = instanceMatrix[3].xyz;
+        // Shrinks away right in front of the lens, where a tuft would fill the screen.
+        transformed *= smoothstep(1.4, 4.0, distance(root, cameraPosition));
+        vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         float front = sin(dot(root.xz, uWindDir) * 0.05 - uTime * 1.7) * 0.5 + 0.5;
         float gust = uWind * (0.3 + front * front * 1.5);
         float bend = transformed.y * transformed.y * ${strength.toFixed(4)};
@@ -115,11 +122,12 @@ export function addTreeSway(material, strength = 0.05) {
         attribute vec2 aWind;
         uniform float uTime, uWind;
         uniform vec2 uWindDir;
-        varying float vLeaf;`)
+        varying float vLeaf, vTip;`)
       .replace('#include <project_vertex>', `
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         vec3 root = instanceMatrix[3].xyz;
         vLeaf = step(0.0, aWind.y);
+        vTip = clamp(aWind.x, 0.0, 1.0);
         float front = sin(dot(root.xz, uWindDir) * 0.05 - uTime * 1.7) * 0.5 + 0.5;
         float gust = uWind * (0.3 + front * front * 1.5);
         float bend = transformed.y * transformed.y * ${strength.toFixed(4)};

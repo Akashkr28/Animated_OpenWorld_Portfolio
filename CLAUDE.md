@@ -47,7 +47,7 @@ Don't create a new material or download a texture when one of these fits.
 | Lit windows and other glowing shapes | `bulb` or `shaped` in `world/glow.js` |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/` and `zones/falls/` are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/` and `zones/journey/` (carved stones) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -65,6 +65,11 @@ Good to know:
 - Foam and reflections of timber over water are worked out in the water's shader, from
   `bridges/frame.js`. A new bridge or pier in `WALKWAYS` gets both once its id is in `decksGLSL`.
 - Don't name two files alike apart from capitals (`Boat.jsx`, `boat.js`). Macs can't tell them apart.
+- Name tags in the world use `Label` in `zones/Label.jsx`. It keeps them whole, on screen and clear of anything
+  with the `hud` class or a `data-cover` attribute, so mark new overlays with one of those.
+- Trees are see-through to the camera and clear themselves away from the robot, so their colliders go in `seeThrough`.
+- The ground outside winter comes from `freshGround` in `world/ground.js`. `paintGround` in `Terrain.jsx` only shows through
+  winter's snow, so changing it changes winter.
 - Check phones from a fresh load at 375x812 with touch on. Switching quality after loading isn't the same test:
   whatever high quality switched on stays on, and hides what phones are missing.
 - `ice` and `glass` must go on layer `NOT_REFLECTED` (`world/mirror.js`). They read the picture of the
@@ -74,6 +79,13 @@ Good to know:
 - The sea takes its waves, wash and wet sand from `world/waves.js`, so change them there and the boat follows.
   Foam follows the real outline of the boulders in `SEA_ROCKS` and `RIVER_ROCKS` (`world/seaMaps.js`). Lamps near water shine in
   it by being in `LAMPS` there.
+- `env.time` is the clock and `env.solar` is the sun's own time, with sunrise always at 0.25 and sunset at 0.75. Day length
+  changes with the season, so anything about light reads `env.solar`, and `clockAt` turns it back into a clock time.
+- `env.seasonMix` holds all four seasons and always adds up to 1. A change takes `SEASON_SECONDS`, and the maps fade over the
+  same time. New seasonal things grow with `uSpring`, `uSummer`, `uAutumn` or `uSnow`, never switch on. Most live in
+  `world/SeasonLife.jsx`. Map colours are `PALETTE` in `ui/Minimap.jsx`.
+- Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
+- Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.
 
 New textures must be CC0 (Poly Haven or ambientCG), packed with `scripts/build-textures.py` and
@@ -90,6 +102,8 @@ listed in `public/textures/SOURCES.md`.
 
 - Add no real-time lights. The limit is what we have: sun or moon, sky, the robot, and three that move to
   the lanterns nearest the visitor. Everything else is worked out in shaders.
+- Stone is a warm, neutral grey-brown, and the sky fill in `KEYS` (`environment.js`) stays close to grey. A purple stone or
+  a strongly blue fill turns every shaded rock purple. Warm horizons are for dawn and dusk only.
 - Keep unlit colours at or below 1, or they blow out to pure white.
 - Merge a prop into one mesh per material. Instance anything that repeats.
 - Compare frame time before and after, and report it.

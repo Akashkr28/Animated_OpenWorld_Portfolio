@@ -1,4 +1,4 @@
-import { ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, TOWER, WATERFALL, ZONES } from './layout'
+import { FLOORS, ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, TOWER, WATERFALL, ZONES } from './layout'
 
 export const SPAN = 480
 export const SEG = 256
@@ -51,6 +51,14 @@ const zoneList = [
   ...LANDMARKS.filter((l) => l.flat > 0).map((l) => ({ x: l.x, z: l.z, radius: l.flat })),
 ]
 
+// How far outside the nearest path's edge, or a paved floor's. Below zero is on it.
+const edgePoints = bucketed(PATHS.flatMap((p) => p.points.map((q) => ({ x: q.x, z: q.z, width: p.width }))), 12)
+export function distToEdge(x, z) {
+  const { point, distance } = edgePoints(x, z)
+  let gap = point ? distance - point.width : Infinity
+  for (const floor of FLOORS) gap = Math.min(gap, Math.hypot(floor.x - x, floor.z - z) - floor.radius)
+  return gap
+}
 export const distToPath = (x, z) => nearestPath(x, z).distance
 
 export function distToZone(x, z) {

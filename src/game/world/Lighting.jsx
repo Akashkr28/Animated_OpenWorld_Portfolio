@@ -12,8 +12,8 @@ import { prefersReducedMotion } from '../../lib/device'
 const THRUST = 2.1 // the jets' glow on the ground
 const INDOOR_LAMP = 5
 
-const SHADOW_REACH = 44 // metres of shadow around the player, each way
-const SHADOW_MAP = 2048
+const SHADOW_REACH = 38 // metres of shadow around the player, each way
+const SHADOW_MAP = 3072
 const TEXEL = (SHADOW_REACH * 2) / SHADOW_MAP
 const SUN_DISTANCE = 90
 // With the environment map on, most of the sky fill comes from it and the hemisphere only tops it up.
@@ -127,15 +127,15 @@ export default function Lighting({ shadows, skyLight }) {
         castShadow={shadows}
         shadow-autoUpdate={false}
         shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
-        shadow-radius={1.9}
+        shadow-radius={2.4}
         shadow-camera-left={-SHADOW_REACH}
         shadow-camera-right={SHADOW_REACH}
         shadow-camera-top={SHADOW_REACH}
         shadow-camera-bottom={-SHADOW_REACH}
         shadow-camera-near={1}
         shadow-camera-far={190}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.04}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.03}
       />
     </>
   )

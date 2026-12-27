@@ -8,6 +8,7 @@ import { pillLabel } from '../world/labels'
 import { world } from '../world/uniforms'
 import { zoneText } from '../../data/portfolio'
 import { useGameStore } from '../../store/useGameStore'
+import Label from './Label'
 import ZoneMarker from './ZoneMarker'
 
 const SCREEN_W = 1.92, SCREEN_H = 1.08
@@ -123,7 +124,7 @@ function Pedestal({ project, x, z, index }) {
     <group position={[x, y, z]}>
       <mesh position-y={0.1} receiveShadow>
         <cylinderGeometry args={[1.25, 1.4, 0.2, 6]} />
-        <meshStandardMaterial roughness={0.85} color="#8d86a3" flatShading />
+        <meshStandardMaterial roughness={0.85} color="#8f887e" flatShading />
       </mesh>
       <mesh position-y={0.8} castShadow>
         <cylinderGeometry args={[0.62, 0.85, 1.25, 6]} />
@@ -142,9 +143,7 @@ function Pedestal({ project, x, z, index }) {
         <ringGeometry args={[1.5, 1.72, 24]} />
         <meshBasicMaterial color={project.color} transparent opacity={0.3} depthWrite={false} />
       </mesh>
-      <sprite position-y={3.75} scale={[0.72 * label.aspect, 0.72, 1]}>
-        <spriteMaterial map={label.texture} transparent depthWrite={false} fog={false} />
-      </sprite>
+      <Label texture={label.texture} aspect={label.aspect} position={[0, 3.75, 0]} size={0.72} opacity={(d) => 1 - THREE.MathUtils.smoothstep(d, 30, 42)} />
     </group>
   )
 }

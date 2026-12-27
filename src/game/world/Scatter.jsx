@@ -5,11 +5,13 @@ import * as THREE from 'three'
 import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep, WALKWAYS } from './heightfield'
 import { addSeasonal, addSway } from './uniforms'
 import FallingLeaves from './FallingLeaves'
+import SeasonLife from './SeasonLife'
 import { buildTrees } from './trees'
-import { buildPines } from './pines'
+import { buildPines, pineGirth } from './pines'
+import { seeThrough } from '../player/playerState'
 import PineForest from './PineForest'
 import { rockGeometries, rockMaterial } from '../zones/Yard'
-import { HOUSE, landmark, nearSocial, WATERFALL } from './layout'
+import { HOUSE, ISLET, landmark, nearSocial, WATERFALL } from './layout'
 import { RIVER_ROCKS, SEA_ROCKS } from './seaMaps'
 
 function part(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) {
@@ -103,6 +105,12 @@ const clear = (x, z, gap) => distToPath(x, z) > gap && distToZone(x, z) > 1.5 &&
 // Nothing stands between the end of the long bridge and the lantern tower. A boulder there is rolled
 // round to the far side.
 const tower = landmark('isle'), bridgeEnd = WALKWAYS.find((w) => w.id === 'isle').b
+const onIslet = (x, z) => Math.hypot(x - ISLET.x, z - ISLET.z) < ISLET.radius + 4
+function betweenBridgeAndTower(x, z) {
+  const dx = tower.x - bridgeEnd.x, dz = tower.z - bridgeEnd.z, l = Math.hypot(dx, dz)
+  const along = ((x - bridgeEnd.x) * dx + (z - bridgeEnd.z) * dz) / l, off = Math.abs((x - bridgeEnd.x) * dz - (z - bridgeEnd.z) * dx) / l
+  return along > -2 && along < l + 2 && off < 3.4
+}
 function asideFromTower(rock) {
   const dx = tower.x - bridgeEnd.x, dz = tower.z - bridgeEnd.z, l = Math.hypot(dx, dz)
   const along = ((rock.x - bridgeEnd.x) * dx + (rock.z - bridgeEnd.z) * dz) / l, off = Math.abs((rock.x - bridgeEnd.x) * dz - (rock.z - bridgeEnd.z) * dx) / l
@@ -116,10 +124,10 @@ function useTreeColliders(trees, rocks) {
   const { rapier, world } = useRapier()
   useEffect(() => {
     const made = [
-      ...trees.map((t) => world.createCollider(rapier.ColliderDesc.cylinder(1.6, 0.34 * t.scale).setTranslation(t.x, t.y + 1.5, t.z))),
+      ...trees.map((t) => { const c = world.createCollider(rapier.ColliderDesc.cylinder(1.6, t.girth ?? 0.42 * t.scale).setTranslation(t.x, t.y + 1.5, t.z)); seeThrough.add(c.handle); return c }),
       ...rocks.map((r) => world.createCollider(rapier.ColliderDesc.ball(0.75 * r.scale).setTranslation(r.x, r.y + 0.2, r.z))),
     ]
-    return () => made.forEach((c) => world.removeCollider(c, false))
+    return () => { seeThrough.clear(); made.forEach((c) => world.removeCollider(c, false)) }
   }, [rapier, world, trees, rocks])
 }
 
@@ -140,7 +148,7 @@ export default function Scatter({ dense }) {
     }
     const pines = scatter({
       seed: 11, tries: dense ? 15000 : 7000, spacing: 4.4,
-      accept: (x, z, h, rand) => h > 1 && h < 21 + falls(x, z) * 7 && !inView(x, z) && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 + falls(x, z) * 0.12 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8 + falls(x, z) * 0.6),
+      accept: (x, z, h, rand) => !onIslet(x, z) && h > 1 && h < 21 + falls(x, z) * 7 && !inView(x, z) && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 + falls(x, z) * 0.12 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8 + falls(x, z) * 0.6),
     })
     const blossoms = scatter({
       seed: 23, tries: 2600, spacing: 6,
@@ -150,7 +158,8 @@ export default function Scatter({ dense }) {
       seed: 37, tries: dense ? 3000 : 1500, spacing: 8,
       accept: (x, z, h, rand) => h > 1 && h < 13 && falls(x, z) < 0.5 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
-    const palms = scatter({ seed: 31, tries: 9000, spacing: 7, accept: (x, z, h) => h > 0.18 && h < 0.85 && fromHouse(x, z) > 90 && clear(x, z, 3) })
+    // Palms belong to the little island and nowhere else, and it has no pines.
+    const palms = scatter({ seed: 31, tries: 60000, spacing: 4.6, accept: (x, z, h) => onIslet(x, z) && h > 0.35 && clear(x, z, 1.6) && !betweenBridgeAndTower(x, z) })
     const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower)
     const tufts = scatter({
       seed: 59, tries: dense ? 16000 : 7000, spacing: 1.5,
@@ -159,7 +168,7 @@ export default function Scatter({ dense }) {
     return { pines, oaks, blossoms, palms, rocks, tufts }
   }, [dense])
 
-  const trees = useMemo(() => [...data.pines, ...data.oaks, ...data.blossoms, ...data.palms], [data])
+  const trees = useMemo(() => [...data.pines.map((p) => ({ ...p, girth: pineGirth(p) })), ...data.oaks, ...data.blossoms, ...data.palms], [data])
   const stones = useMemo(() => [...data.rocks, ...SEA_ROCKS, ...RIVER_ROCKS], [data])
   useTreeColliders(trees, stones)
   if (import.meta.env.DEV) window.__scatter = data // for checking placement
@@ -188,6 +197,7 @@ export default function Scatter({ dense }) {
       <Forest species={kit.palm} items={data.palms} />
       <FallingLeaves blossoms={data.blossoms} oaks={data.oaks} dense={dense} />
       {rockGeometries.map((geometry, i) => <Rocks key={i} geometry={geometry} items={stones.filter((r, k) => (r.shape ?? k % 3) === i)} />)}
+      <SeasonLife blossoms={data.blossoms} oaks={data.oaks} pines={data.pines} dense={dense} />
       <Instances geometry={geo.tuft} items={data.tufts} sway={0.42} castShadow={false} />
     </>
   )

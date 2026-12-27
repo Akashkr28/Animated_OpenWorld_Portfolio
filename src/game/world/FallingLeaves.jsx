@@ -63,14 +63,14 @@ function buildMaterial(robot) {
 
         float seen = 1.0 - smoothstep(${(SEEN_WITHIN * 0.7).toFixed(1)}, ${SEEN_WITHIN.toFixed(1)}, distance(at, uRobot));
         // Petals fall in spring and leaves in autumn. Winter is still.
-        float season = aKind > 0.5 ? 0.15 + uAutumn * 1.1 : 0.25 + uSpring * 0.75;
+        float season = aKind > 0.5 ? 0.1 + uAutumn * 1.15 : uSpring;
         float size = aMotion.w * seen * smoothstep(0.0, 0.05, life) * (1.0 - smoothstep(0.93, 1.0, life)) * (1.0 - uRain * 0.8) * season * (1.0 - uSnow);
         vec3 transformed = position * size;
         float c = cos(tumble), s = sin(tumble);
         transformed = vec3(transformed.x * c, transformed.y * s + transformed.x * 0.3, transformed.y * c + transformed.x * s);
         transformed += at;
         float h = fract(aMotion.z * 3.1);
-        vec3 turned = mix(vec3(0.95, 0.42, 0.1), vec3(0.98, 0.7, 0.16), h);
+        vec3 turned = h < 0.45 ? vec3(0.93, 0.38, 0.07) : h < 0.8 ? vec3(0.75, 0.14, 0.06) : vec3(0.95, 0.6, 0.12);
         vTint = aKind > 0.5 ? mix(aColor, turned, uAutumn) : aColor;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')

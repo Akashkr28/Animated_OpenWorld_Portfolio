@@ -9,7 +9,7 @@ import { bumps } from './cabin/snow'
 export const V = (x, y, z) => new THREE.Vector3(x, y, z)
 export const TAU = Math.PI * 2
 export const ROPE = '#c9b184', BARKY = '#6d5240', SPLIT = '#c39a68', IRON = '#3b3a44', KNOB = '#c98f3d', POLE = '#8a6242'
-export const STONES = ['#8d8794', '#9a949f', '#7c7685', '#a39c9f']
+export const STONES = ['#8c867c', '#9b948a', '#787168', '#a39b8f']
 const SURFACES = new Map([
   [ROPE, [SHAKE, 0]], [BARKY, [BARK, 0]], [SPLIT, [SHAKE, 0]], [IRON, [METAL, 0]], [POLE, [WOOD, 0]], ...STONES.map((c) => [c, [STONE, 0]]),
 ])

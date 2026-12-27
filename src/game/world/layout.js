@@ -138,6 +138,12 @@ export const stones = milestones.map((milestone, i) => {
   }
 })
 
+// Travelling to the Journey Path lands on the path just short of its first stone, looking along it.
+{
+  const [first] = stones, t = 0.6 / (milestones.length + 0.2), before = journeyCurve.getPointAt(Math.max(0, t - 0.035)), ahead = journeyCurve.getPointAt(t + 0.06)
+  Object.assign(ZONES.journey, { arrival: [before.x, before.z], look: { x: (ahead.x + first.triggerX) / 2, z: (ahead.z + first.triggerZ) / 2 } })
+}
+
 export const GUESTBOOK = { x: 5.2, z: 8.4, yaw: -0.5 }
 export const MAILBOX = { x: -2.4, z: -41.5 }
 export const TOWER = { x: 3, z: -48 }
@@ -158,6 +164,14 @@ export const socialStones = [
 // Lanterns stand between the stones and at both ends of the arc.
 export const socialLamps = [-1.6, -0.8, 0, 0.8, 1.6].map((angle) => [SOCIAL.x + Math.cos(angle) * 7.6, SOCIAL.z + Math.sin(angle) * 7.6])
 export const nearSocial = (x, z, margin = 0) => Math.hypot(x - SOCIAL.x, z - SOCIAL.z) < SOCIAL.radius + margin
+
+// Paved ground, and the colour of its stone. Slabs run in rings, in long courses, or as broken flags.
+export const FLOORS = [
+  { ...ZONES.spawn, radius: 10.5, kind: 'ring', tone: [0.68, 0.57, 0.43] },
+  { ...ZONES.projects, radius: 12.5, kind: 'course', tone: [0.55, 0.51, 0.46] },
+  { ...ZONES.contact, radius: 8.5, kind: 'flag', tone: [0.62, 0.53, 0.42] },
+  { ...SOCIAL, kind: 'ring', tone: [0.56, 0.52, 0.5] },
+]
 
 // Everything the player can press E on.
 export const interactables = [

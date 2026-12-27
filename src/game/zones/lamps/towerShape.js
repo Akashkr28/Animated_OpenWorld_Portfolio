@@ -21,7 +21,7 @@ export function buildLanternTower() {
   const pick = (list) => list[Math.floor(rand() * list.length)]
 
   // Rough courses of stone round a dark core, leaning in a little as they rise.
-  m.box([BASE.high * 1.86, 1.6, BASE.high * 1.86], [0, 0.26, 0], '#6f6888', { bevel: 0.02 })
+  m.box([BASE.high * 1.86, 1.6, BASE.high * 1.86], [0, 0.26, 0], '#6c665e', { bevel: 0.02 })
   const courses = 5, low = -0.42
   for (let c = 0; c < courses; c++) {
     const y0 = low + ((BASE.top - low) * c) / courses, y1 = low + ((BASE.top - low) * (c + 1)) / courses, half = BASE.low + (BASE.high - BASE.low) * ((c + 0.5) / courses)

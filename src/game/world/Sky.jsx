@@ -51,14 +51,22 @@ const fragmentShader = /* glsl */ `
     float craters = 0.82 + 0.18 * noise(dir.xy * 90.0);
     col += vec3(0.92, 0.94, 1.0) * (moonDisc * craters + pow(moon, 260.0) * 0.16) * uNight * (1.0 - uCloud * 0.85);
 
-    // High cloud layer projected onto a plane, drifting with the wind.
-    if (dir.y > 0.0) {
-      vec2 p = dir.xz / (dir.y + 0.12) * 1.3 + uWindDir * uTime * 0.012;
-      float density = smoothstep(0.62 - uCloud * 0.5, 0.86 - uCloud * 0.35, fbm(p));
-      float shade = fbm(p * 1.6 + 3.0);
-      vec3 lit = mix(uHorizon, vec3(1.0, 0.98, 0.94), 0.55 * (1.0 - uNight));
-      vec3 cloud = lit * (1.0 - uCloud * 0.5 * shade - uNight * 0.55);
-      col = mix(col, cloud, density * smoothstep(0.0, 0.14, dir.y) * 0.92);
+    // Heaped clouds on a level sheet overhead, drifting with the wind. Their edges are crisp in fair
+    // weather and melt together as it closes in. Each is lit from the sun's side and grey beneath.
+    if (dir.y > 0.015) {
+      vec2 p = dir.xz / (dir.y + 0.16) * 1.05 + uWindDir * uTime * 0.01, toSun = normalize(mix(uSunDir, uMoonDir, uNight).xz + 1e-4);
+      float body = fbm(p), fine = noise(p * 8.7 + 3.0) * 0.5 + noise(p * 19.0) * 0.3 + noise(p * 43.0) * 0.2, puff = body + (fine - 0.5) * 0.15;
+      float start = mix(0.6, 0.22, uCloud), edge = mix(0.012, 0.22, uCloud);
+      float density = smoothstep(start, start + edge, puff) * smoothstep(0.015, 0.11, dir.y);
+      if (density > 0.0) {
+        float ahead = fbm(p + toSun * 0.13), sunny = clamp(0.62 + (puff - ahead) * 3.4, 0.0, 1.0), thick = smoothstep(start, start + 0.24, body);
+        vec3 lit = mix(vec3(1.0), uSunColor, 0.3 + 0.5 * smoothstep(0.32, 0.12, uSunDir.y));
+        vec3 under = mix(uHorizon * 0.5 + vec3(0.33, 0.37, 0.42), uHorizon, 0.25);
+        vec3 cloud = mix(under, lit * 1.04, sunny * (1.0 - thick * 0.38));
+        cloud = mix(cloud, mix(uTop, uHorizon, 0.7) * (0.8 + sunny * 0.45), uNight * 0.94);
+        cloud *= 1.0 - uCloud * 0.42 * (1.0 - uNight);
+        col = mix(col, cloud, density * 0.96);
+      }
     }
     // Other islands, very far off: two faint ranks of worn hills with wide gaps of open sea between.
     if (dir.y < 0.1 && dir.y > -0.03) {

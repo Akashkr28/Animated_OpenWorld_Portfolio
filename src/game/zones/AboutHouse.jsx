@@ -98,7 +98,7 @@ export default function AboutHouse() {
 
   return (
     <>
-      <ZoneMarker zone={{ ...ZONES.about, x: HOUSE.doorX + 4.5, z: HOUSE.doorZ + 3 }} label={zoneText.about.label} height={11} />
+      <ZoneMarker zone={{ ...ZONES.about, x: HOUSE.x, z: HOUSE.z }} label={zoneText.about.label} height={11} base={6.6} />
       <group position={[HOUSE.x, y, HOUSE.z]}>
         <mesh geometry={parts.shell} material={timber} castShadow receiveShadow />
         <mesh geometry={parts.room} material={room} />

@@ -15,10 +15,10 @@ const NIGHT = { shadow: v(0.9, 0.95, 1.1), light: v(0.98, 1, 1.06), saturation: 
 const MOODS = [
   { t: 0, ...NIGHT },
   { t: 0.21, ...NIGHT },
-  { t: 0.27, shadow: v(1.01, 0.94, 1.05), light: v(1.06, 1.01, 0.93), saturation: 1.16, contrast: 1.03, exposure: 1.2 },
-  { t: 0.36, shadow: v(0.97, 0.99, 1.04), light: v(1.03, 1.01, 0.98), saturation: 1.24, contrast: 1.08, exposure: 1 },
-  { t: 0.64, shadow: v(0.97, 0.99, 1.04), light: v(1.03, 1.01, 0.98), saturation: 1.24, contrast: 1.08, exposure: 1 },
-  { t: 0.74, shadow: v(0.97, 0.91, 1.06), light: v(1.08, 1, 0.9), saturation: 1.16, contrast: 1.05, exposure: 1.2 },
+  { t: 0.27, shadow: v(1.01, 0.97, 1.0), light: v(1.06, 1.01, 0.93), saturation: 1.16, contrast: 1.03, exposure: 1.2 },
+  { t: 0.38, shadow: v(1, 1, 1), light: v(1.01, 1, 1), saturation: 1.14, contrast: 1.06, exposure: 1.02 },
+  { t: 0.63, shadow: v(1, 1, 1), light: v(1.01, 1, 1), saturation: 1.14, contrast: 1.06, exposure: 1.02 },
+  { t: 0.74, shadow: v(1.0, 0.96, 1.0), light: v(1.08, 1, 0.9), saturation: 1.16, contrast: 1.05, exposure: 1.2 },
   { t: 0.8, ...NIGHT },
   { t: 1, ...NIGHT },
 ]
@@ -67,9 +67,9 @@ class GradeEffect extends Effect {
     u.get('uExposure').value = THREE.MathUtils.lerp(a.exposure, b.exposure, k)
     // Autumn light runs warm, winter cool and bright, spring a touch fresher.
     const { spring, autumn, winter } = env.seasonMix
-    u.get('uLight').value.multiply(season.set(1 + autumn * 0.06 - winter * 0.03, 1 + spring * 0.02, 1 - autumn * 0.07 + winter * 0.05))
-    u.get('uShadow').value.multiply(season.set(1 - winter * 0.04, 1, 1 + winter * 0.06))
-    u.get('uSaturation').value *= 1 + autumn * 0.06 - winter * 0.12
+    u.get('uLight').value.multiply(season.set(1 + autumn * 0.03 - winter * 0.02, 1 + spring * 0.01, 1 - autumn * 0.025 + winter * 0.03))
+    u.get('uShadow').value.multiply(season.set(1 - winter * 0.02, 1, 1 + winter * 0.03))
+    u.get('uSaturation').value *= 1 + env.seasonMix.summer * 0.05 + autumn * 0.06 - winter * 0.12
   }
 }
 
@@ -77,6 +77,8 @@ class GradeEffect extends Effect {
 const MIST = /* glsl */ `
   ${AO_GLSL}
   uniform float uCreases;
+  uniform vec3 uCreaseTone;
+  uniform float uAutumnMist;
   uniform mat4 uInverseProjection, uCameraWorld;
   uniform vec3 uMistColor;
   uniform float uDensity, uHaze, uSeaMist;
@@ -100,10 +102,10 @@ const MIST = /* glsl */ `
     vec3 c = inputColor.rgb;
     if (uCreases > 0.0) {
       float shut = (1.0 - openness(uv, -view.z / view.w)) * uCreases * (1.0 - smoothstep(0.7, 1.6, max(c.r, c.g)));
-      c *= mix(vec3(1.0), vec3(0.03, 0.05, 0.12), clamp(shut, 0.0, 1.0));
+      c *= mix(vec3(1.0), uCreaseTone, clamp(shut, 0.0, 1.0));
     }
     // Close by the air stays clear, so the robot and its surroundings keep their colour.
-    float amount = (1.0 - exp(-uDensity * far * layer)) * smoothstep(12.0, 60.0, far);
+    float amount = (1.0 - exp(-uDensity * far * layer)) * smoothstep(mix(12.0, 7.0, uAutumnMist), mix(60.0, 34.0, uAutumnMist), far);
     c = mix(c, uMistColor, clamp(amount, 0.0, 0.8));
     // Winter air hangs between the ranks of trees. It's thickest low down and thins out by the treetops.
     if (uHaze > 0.0) {
@@ -116,6 +118,7 @@ const MIST = /* glsl */ `
   }
 `
 const MIST_BY_TIME = [[0, 0.006], [0.2, 0.0065], [0.28, 0.008], [0.36, 0.003], [0.64, 0.0025], [0.74, 0.005], [0.82, 0.006], [1, 0.006]]
+const CREASE_DAY = new THREE.Color(0.4, 0.39, 0.37), CREASE_NIGHT = new THREE.Color(0.05, 0.075, 0.14)
 const white = new THREE.Color('#ffffff'), HAZE_DAY = new THREE.Color('#c9d6e8'), HAZE_NIGHT = new THREE.Color('#3a4f88'), MIST_NIGHT = new THREE.Color('#33477c')
 
 class MistEffect extends Effect {
@@ -132,6 +135,8 @@ class MistEffect extends Effect {
         ['uSeaMistColor', new THREE.Uniform(new THREE.Color())],
         ['uHazeColor', new THREE.Uniform(new THREE.Color())],
         ['uCreases', new THREE.Uniform(0)],
+        ['uAutumnMist', new THREE.Uniform(0)],
+        ['uCreaseTone', new THREE.Uniform(new THREE.Color())],
         ['uOcclusion', new THREE.Uniform(null)],
         ['uOcclusionTexel', new THREE.Uniform(new THREE.Vector2())],
       ]),
@@ -161,12 +166,16 @@ class MistEffect extends Effect {
     const u = this.uniforms
     this.camera = camera
     u.get('uCreases').value = rich ? 1 : 0
+    u.get('uAutumnMist').value = env.seasonMix.autumn
+    // By day plenty of light still finds its way into corners, and it has no colour of its own. Only at
+    // night do they go deep blue.
+    u.get('uCreaseTone').value.lerpColors(CREASE_DAY, CREASE_NIGHT, env.night)
     u.get('uInverseProjection').value.copy(camera.projectionMatrixInverse)
     u.get('uCameraWorld').value.copy(camera.matrixWorld)
     const i = MIST_BY_TIME.findIndex(([t]) => t > time)
     const [t0, d0] = MIST_BY_TIME[Math.max(0, i - 1)], [t1, d1] = MIST_BY_TIME[Math.max(0, i)]
     const k = t1 > t0 ? (time - t0) / (t1 - t0) : 0
-    u.get('uDensity').value = (d0 + (d1 - d0) * k) * (1 - env.rain * 0.6) * (player.indoors ? 0 : 1) // storms already bring their own fog
+    u.get('uDensity').value = (d0 + (d1 - d0) * k) * (1 - env.rain * 0.6) * (1 + env.seasonMix.autumn * 2.6) * (player.indoors ? 0 : 1) // autumn's lies thick and low, and storms already bring their own fog
     u.get('uHaze').value = env.seasonMix.winter * 0.017 * (player.indoors ? 0 : 1)
     u.get('uSeaMist').value = player.indoors ? 0 : 0.97
     u.get('uSeaMistColor').value.copy(world.uHorizon.value).lerp(MIST_NIGHT, env.night * 0.55)
@@ -185,7 +194,7 @@ export default function PostEffects({ rich }) {
   const pixels = useThree((s) => s.size.width * s.size.height * s.viewport.dpr ** 2)
 
   useFrame(({ camera }) => {
-    const time = env.time % 1
+    const time = env.solar
     grade.follow(time, Math.max(env.cloud * env.rain, env.fog * 0.7))
     mist.follow(camera, time, rich)
   })

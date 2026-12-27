@@ -6,6 +6,7 @@ import { AO_LAYER, SNOW_GLSL, snowMap, surfaces } from './textures'
 import { coverUniforms, YARD_GLSL } from './snowCover'
 import { CAMP_GLSL, campfire } from './campfire'
 import { WASH_GLSL } from './waves'
+import { GROUND_GLSL, groundUniforms } from './ground'
 import { heights, heightAt, meadowColor, meadowNoise, mulberry32, SEG, slopeAt, smoothstep, SPAN } from './heightfield'
 import { PATHS, SOCIAL, ZONES } from './layout'
 import { SEASON_GLSL, world } from './uniforms'
@@ -13,7 +14,7 @@ import { SEASON_GLSL, world } from './uniforms'
 const SAND = [0xf1, 0xd9, 0xa8]
 const WET = [0xc9, 0xad, 0x83]
 
-const ROCK = [0x8f, 0x8a, 0x96]
+const ROCK = [0x90, 0x8a, 0x80]
 const SNOW = [0xf4, 0xf6, 0xfb]
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 
@@ -118,12 +119,12 @@ function terrainMaterial(far, core) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCore = { value: core }
     shader.uniforms.uWet = world.uWet
-    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, ...surfaces, ...campfire, uTime: world.uTime })
+    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, ...surfaces, ...campfire, ...groundUniforms, uTime: world.uTime })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vRockAt, vRockN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\nvRockAt = position;\nvRockN = normal;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;\nvec3 freshLean = vec3(0.0);\nfloat freshRough = 0.9, fresh = 0.0;\nuniform vec3 uTop, uHorizon;\n${GROUND_GLSL}`)
       .replace('#include <map_fragment>', `
         vec2 coreUv = vGround / ${CORE_SPAN.toFixed(1)} + 0.5;
         float inCore = 1.0 - smoothstep(0.42, 0.5, max(abs(coreUv.x - 0.5), abs(coreUv.y - 0.5)));
@@ -133,6 +134,9 @@ function terrainMaterial(far, core) {
         // The ground is painted from above, which smears down anything steep. Cliffs take their rock
         // from three sides instead, blended by which way they face, so its grain is never stretched.
         vec3 rockN = normalize(vRockN);
+        // The painted ground is only winter's now, showing through its snow. The rest of the year has its own.
+        fresh = 1.0 - smoothstep(0.35, 0.95, uSnow);
+        if (fresh > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, freshGround(vRockAt, rockN, ground.rgb, freshLean, freshRough) * (1.0 - uWet * 0.26), fresh);
         cliff = smoothstep(0.84, 0.68, rockN.y);
         vec3 big = vRockAt / 5.2, small = vRockAt / 1.7, bx = dFdx(big), by = dFdy(big), sx = dFdx(small), sy = dFdy(small);
         if (cliff > 0.01) {
@@ -156,7 +160,7 @@ function terrainMaterial(far, core) {
           }
           // Faint beds of paler and darker stone, tilted a little.
           float bed = sin((vRockAt.y + vRockAt.x * 0.12 - vRockAt.z * 0.07) * 1.9 + colour.r * 1.5) * 0.5 + 0.5;
-          vec3 stone = vec3(0.235, 0.215, 0.235) * mix(0.8, 1.18, bed) * colour * mix(0.65, 1.0, open_);
+          vec3 stone = vec3(0.25, 0.229, 0.2) * mix(0.8, 1.18, bed) * colour * mix(0.65, 1.0, open_);
           diffuseColor.rgb = mix(diffuseColor.rgb, stone, cliff);
         }`)
       // Autumn dries the meadows, and winter snow lies on everything above the waterline.
@@ -168,8 +172,16 @@ function terrainMaterial(far, core) {
         }
         // Slopes and banks are shaded smoothly too, or the ground's big triangles show as rows of spikes.
         float sloping = smoothstep(0.985, 0.93, normalize(vRockN).y) * (1.0 - cliff);
-        normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vRockN), 0.0)).xyz), sloping));
-        diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn * 0.55);
+        normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vRockN), 0.0)).xyz), max(sloping, fresh * (1.0 - cliff))));
+        if (fresh > 0.0) {
+          vec3 fine = normalize(normalize(vRockN) + freshLean * (1.0 - smoothstep(30.0, 90.0, length(vViewPosition)) * 0.7));
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(fine, 0.0)).xyz), fresh * (1.0 - cliff)));
+          roughnessFactor = mix(roughnessFactor, freshRough, fresh);
+        }
+        diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn * 0.85);
+        // Where snow doesn't lie, winter grass is bleached and rimed, not green.
+        float living = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 9.0, 0.0, 1.0) * uSnow;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.49, 0.44) * (0.6 + dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 1.1), living);
         float above = smoothstep(0.35, 1.0, seasonWorldPos(-vViewPosition).y);
         // Where the snow's been cleared, trodden patches and frozen ground show through.
         float bare = smoothstep(0.42, 0.62, yardAt(vGround).g + (texture2D(uSnowMap, vGround / 3.4).b - 0.5) * 1.5 + (texture2D(uSnowMap, vGround / 0.8).b - 0.45) * 0.4);
@@ -200,6 +212,13 @@ function terrainMaterial(far, core) {
       .replace('#include <opaque_fragment>', `
         vec3 warm = campLight(vRockAt, seasonWorldNormal(normal));
         outgoingLight = besideLamp(outgoingLight, warm) + diffuseColor.rgb * warm;
+        if (puddled > 0.01) {
+          // Puddles are flat mirrors of the sky, shivering a little in the wind.
+          vec3 look = normalize(vRockAt - cameraPosition), flat_ = normalize(vec3((texture2D(uSnowMap, vGround * 0.6 + uTime * 0.02).r - 0.5) * 0.035, 1.0, (texture2D(uSnowMap, vGround.yx * 0.6 - uTime * 0.016).r - 0.5) * 0.035));
+          vec3 up_ = reflect(look, flat_);
+          float mirror_ = 0.06 + 0.94 * pow(1.0 - clamp(dot(-look, flat_), 0.0, 1.0), 3.2);
+          outgoingLight = mix(outgoingLight, mix(uHorizon, uTop, pow(clamp(up_.y * 1.4, 0.0, 1.0), 0.6)), puddled * mirror_ * 0.9);
+        }
         outgoingLight += vec3(0.9, 0.96, 1.0) * groundGlint * (dot(reflectedLight.directDiffuse, vec3(1.7)) + 0.04);
         #include <opaque_fragment>`)
   }

@@ -1,5 +1,5 @@
 import { player } from './player/playerState'
-import { env } from './world/environment'
+import { clockAt, env } from './world/environment'
 import { robot } from '../lib/audio'
 import { useGameStore } from '../store/useGameStore'
 
@@ -20,7 +20,7 @@ export function sleep() {
     setTimeout(() => {
       game.setFading(true)
       setTimeout(() => {
-        env.time = MORNING
+        env.time = clockAt(MORNING)
         env.timeTarget = null
         player.sleeping = false
         game.setFading(false)
