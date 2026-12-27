@@ -9,7 +9,8 @@ export const mirror = {
   uMirrorTop: world.uTop,
   uMirrorHorizon: world.uHorizon,
 }
-export const NOT_REFLECTED = 1 // layer for things the picture leaves out
+// Layer for things the picture leaves out. The main camera draws it on every device (GameCanvas.jsx).
+export const NOT_REFLECTED = 1
 
 export const MIRROR_GLSL = /* glsl */ `
   uniform samplerCube uMirror;

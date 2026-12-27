@@ -24,6 +24,7 @@ async function countInRedis(key, limit, windowMs) {
     method: 'POST',
     headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
     body: JSON.stringify([['INCR', key], ['PEXPIRE', key, String(windowMs), 'NX']]),
+    signal: AbortSignal.timeout(4000),
   })
   if (!response.ok) throw new Error(`Upstash ${response.status}`)
   const [count] = await response.json()

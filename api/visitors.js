@@ -17,7 +17,19 @@ const sha = (text) => createHash('sha256').update(text).digest()
 const tagOf = (id) => sha(id).toString('hex').slice(0, 12)
 const coordinate = (v) => (Number.isFinite(v) ? Math.max(-ISLAND, Math.min(ISLAND, Math.round(v * 10) / 10)) : null)
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers })
-const offline = () => new Response('The guestbook is not connected.', { status: 503 })
+// The guestbook is an extra, so when its database is missing or down visitors just don't see it. That's
+// an ordinary answer, not an error, or every visitor's browser would log a failure.
+const offline = () => json({ offline: true }, 200, { 'Cache-Control': 'no-store' })
+// The reason goes to the server's log, for whoever runs the site.
+const guarded = (handler) => async (request) => {
+  if (!storeReady()) return offline()
+  try {
+    return await handler(request)
+  } catch (err) {
+    console.error('Guestbook database failed:', err.message, err.cause?.code ?? '')
+    return offline()
+  }
+}
 
 function pairs(flat) {
   const out = []
@@ -25,8 +37,7 @@ function pairs(flat) {
   return out
 }
 
-export async function GET() {
-  if (!storeReady()) return offline()
+export const GET = guarded(async () => {
   const [total, signed, names, flat] = await run(['GET', TOTAL], ['LLEN', NAMES], ['LRANGE', NAMES, 0, NAMES_SHOWN - 1], ['HGETALL', BOTS])
   const now = Date.now()
   const all = pairs(flat ?? [])
@@ -42,10 +53,9 @@ export async function GET() {
     200,
     { 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=60' },
   )
-}
+})
 
-export async function POST(request) {
-  if (!storeReady()) return offline()
+export const POST = guarded(async (request) => {
   const blocked = foreignOrigin(request)
     ?? await tooMany(request, 'visitors', { perVisitor: 30, windowMs: 10 * 60 * 1000, perDay: 5000 })
   if (blocked) return blocked
@@ -88,7 +98,7 @@ export async function POST(request) {
     return new Response(null, { status: 204 })
   }
   return new Response('Unknown request.', { status: 400 })
-}
+})
 
 // Removes a name from the board and its bot: curl -X DELETE -H "x-admin-key: ..." -d '{"name":"..."}'
 export async function DELETE(request) {

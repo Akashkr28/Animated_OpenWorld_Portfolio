@@ -104,6 +104,14 @@ body.game-mode { overflow: hidden; overscroll-behavior: none; }
   color: rgb(255 244 227 / 0.62);
 }
 
+/* The whole HUD keeps clear of a phone's notch, rounded corners and home bar. */
+.hud-safe {
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+}
+
 /* Square icon buttons for the HUD. */
 .hud-icon {
   display: inline-grid;

@@ -12,6 +12,7 @@ import Lighting from './world/Lighting'
 import Arrival, { arrival, endArrival, prepareArrival } from './Arrival'
 import Grass from './world/Grass'
 import Reflections from './world/Reflections'
+import { NOT_REFLECTED } from './world/mirror'
 import PostEffects from './world/PostEffects'
 import Scatter from './world/Scatter'
 import SnowGround from './world/SnowGround'
@@ -98,7 +99,10 @@ export default function GameCanvas() {
         dpr={dpr}
         camera={{ fov: 52, near: 0.1, far: 3200, position: [0, 8, 30] }}
         gl={{ antialias: false, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, camera }) => {
+          // Set here, for every device. The robot, grass, weather and glass are on this layer to stay out of
+          // the reflections, and a camera that doesn't look at it never draws them.
+          camera.layers.enable(NOT_REFLECTED)
           gl.domElement.addEventListener('webglcontextlost', () => {
             useGameStore.setState({ mode: 'classic', autoClassic: true })
           })

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { player } from '../player/playerState'
-import { mirror, NOT_REFLECTED } from './mirror'
+import { mirror } from './mirror'
 
 const SIZE = 128 // each side of the cube
 const EVERY = 10 // frames between sides, so a full turn takes about a second
@@ -12,7 +12,6 @@ const EVERY = 10 // frames between sides, so a full turn takes about a second
 export default function Reflections() {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
-  const camera = useThree((s) => s.camera)
   const count = useRef(0)
   const rig = useMemo(() => {
     const target = new THREE.WebGLCubeRenderTarget(SIZE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
@@ -23,7 +22,6 @@ export default function Reflections() {
   }, [gl])
 
   useEffect(() => {
-    camera.layers.enable(NOT_REFLECTED)
     const blank = mirror.uMirror.value
     return () => {
       mirror.uMirrorOn.value = 0
@@ -31,7 +29,7 @@ export default function Reflections() {
       rig.target.dispose()
       count.current = 0
     }
-  }, [camera, rig])
+  }, [rig])
 
   useFrame(() => {
     const n = count.current++

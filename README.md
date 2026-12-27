@@ -64,6 +64,7 @@ Beyond the five portfolio zones there's a wider island with a mountain, a river 
 - **Light:** a warm sun that stays low (`placeSun` in `environment.js`), a cooler, weaker sky fill, and an environment map baked from the live sky (`SkyLight.jsx`, high quality only). `KEYS` sets `sunI` against `skyI`: that gap is what separates light sides from dark ones. Shadows follow the player on the shadow map's own grid and refresh every second frame.
 - **Water:** the sea uses Gerstner waves with depth-based colour, sky reflections, sun glitter, caustics, whitecaps and shore foam. The river flows downhill along its bed, faster in mid-channel and white on the falls.
 - **Trees:** pines, oaks, cherry blossoms and palms are generated in `src/game/world/trees.js` from one painted texture atlas, so they add nothing to the download. Foliage between the camera and the character dissolves so the forest stays playable.
+- **Small screens:** on phones the map, time and progress are icons that open one at a time (`PocketHud` in `ui/Hud.jsx`).
 - **HUD controls:** visitors can click the clock to skip through the day and click Weather to change it.
 
 `layout.js` holds the trail, river and landmark positions, and the terrain shapes itself around them.
@@ -163,7 +164,7 @@ Furniture positions live in `ROOM` in `src/game/world/layout.js`.
 
 Visitors can leave their name when they arrive. Their bot stays where they last stood for 24 hours, and their name stays on the board by the plaza for good. The board also counts everyone who visited, signed or not.
 
-This needs a database. On Vercel, connect Upstash Redis in the Storage tab, which sets the environment variables. Until then the feature hides itself in production. During local development it uses memory, which empties when the dev server restarts.
+This needs a database. On Vercel, connect Upstash Redis in the Storage tab, which sets the environment variables. Until then, or whenever the database can't be reached, the feature hides itself in production and the reason goes to the function's log. During local development it uses memory, which empties when the dev server restarts.
 
 No IP addresses are stored, and browsers are only known by a random id. Names are filtered in `api/_lib/names.js`, but no filter is perfect, so check the board now and then.
 

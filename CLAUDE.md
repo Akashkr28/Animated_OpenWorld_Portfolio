@@ -65,6 +65,8 @@ Good to know:
 - Foam and reflections of timber over water are worked out in the water's shader, from
   `bridges/frame.js`. A new bridge or pier in `WALKWAYS` gets both once its id is in `decksGLSL`.
 - Don't name two files alike apart from capitals (`Boat.jsx`, `boat.js`). Macs can't tell them apart.
+- Check phones from a fresh load at 375x812 with touch on. Switching quality after loading isn't the same test:
+  whatever high quality switched on stays on, and hides what phones are missing.
 - `ice` and `glass` must go on layer `NOT_REFLECTED` (`world/mirror.js`). They read the picture of the
   surroundings, so being in it too makes the browser report a feedback loop.
 - Metal only shines at high quality. Phones have no sky for it to reflect, so there it looks painted.

@@ -28,7 +28,11 @@ export async function run(...commands) {
     method: 'POST',
     headers: { Authorization: `Bearer ${TOKEN}` },
     body: JSON.stringify(commands),
+    signal: AbortSignal.timeout(4000), // a sleeping database shouldn't keep a visitor's page waiting
   })
-  if (!response.ok) throw new Error(`Upstash ${response.status}`)
-  return (await response.json()).map((r) => r.result)
+  if (!response.ok) throw new Error(`Upstash ${response.status}: ${(await response.text()).slice(0, 200)}`)
+  return (await response.json()).map((r) => {
+    if (r.error) throw new Error(`Upstash: ${r.error}`)
+    return r.result
+  })
 }

@@ -96,13 +96,13 @@ function Prompt({ touch }) {
 
 function PlayerCard() {
   return (
-    <div className="hud hud-corners flex items-center gap-3 rounded-2xl py-2 pr-4 pl-2">
-      <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-apricot to-coral font-display text-sm font-extrabold text-night shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_6px_18px_-6px_rgb(255_122_89/0.9)]">
+    <div className="hud hud-corners flex min-w-0 items-center gap-3 rounded-2xl py-2 pr-4 pl-2">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-apricot to-coral font-display text-sm font-extrabold text-night shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_6px_18px_-6px_rgb(255_122_89/0.9)]">
         {initials}
       </span>
-      <div>
-        <h1 className="font-display text-sm leading-tight font-bold sm:text-base">{profile.name}</h1>
-        <p className="text-xs text-cream/75">{profile.title}</p>
+      <div className="min-w-0">
+        <h1 className="truncate font-display text-sm leading-tight font-bold sm:text-base">{profile.name}</h1>
+        <p className="truncate text-xs text-cream/75">{profile.title}</p>
       </div>
     </div>
   )
@@ -110,7 +110,7 @@ function PlayerCard() {
 
 function Checklist() {
   const visited = useGameStore((s) => s.visited)
-  const [open, setOpen] = useState(() => window.innerWidth >= 640)
+  const [open, setOpen] = useState(true)
   const count = ZONE_IDS.filter((z) => visited[z]).length
   const discovered = useGameStore((s) => Object.keys(s.discovered).length)
   const hidden = Object.keys(discoveries).length
@@ -206,7 +206,7 @@ function WorldControls() {
       <AnimatePresence>
         {picking && (
           <motion.ul
-            className="hud absolute top-full right-0 z-10 mt-2 grid w-52 grid-cols-2 gap-1 rounded-2xl p-1.5"
+            className="hud absolute top-full right-0 z-10 mt-2 grid w-52 grid-cols-2 gap-1 rounded-2xl p-1.5 max-sm:right-auto max-sm:left-0"
             initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16 }}
           >
@@ -222,6 +222,87 @@ function WorldControls() {
               </li>
             ))}
           </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+// Phones held either way up: too narrow or too short for the full set of panels.
+const SMALL = '(max-width: 639px), (max-height: 499px)'
+function useSmallScreen() {
+  const [small, setSmall] = useState(() => window.matchMedia(SMALL).matches)
+  useEffect(() => {
+    const query = window.matchMedia(SMALL), change = () => setSmall(query.matches)
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
+  return small
+}
+
+// On a small screen the map, time and progress are icons, and one opens at a time. Touching the island
+// closes it again, so nothing is left covering the view.
+function PocketHud({ openMap }) {
+  const [open, setOpen] = useState(null)
+  const box = useRef()
+  const phase = useGameStore((s) => s.phase)
+  const clock = useGameStore((s) => s.clock)
+  const zones = useGameStore((s) => ZONE_IDS.filter((z) => s.visited[z]).length)
+  const found = useGameStore((s) => Object.keys(s.discovered).length)
+  const busy = useGameStore((s) => !!s.panel || s.milestone !== null)
+  const PhaseIcon = phaseIcon(phase)
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (e) => { if (!box.current?.contains(e.target)) setOpen(null) }
+    const escape = (e) => { if (e.key === 'Escape') setOpen(null) }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  const all = ZONE_IDS.length + Object.keys(discoveries).length, done = (zones + found) / all
+  const tab = (id, label, face) => (
+    <button
+      type="button" aria-expanded={open === id} aria-label={label} onClick={() => setOpen(open === id ? null : id)}
+      className={`hud hud-icon !size-11 ${open === id ? 'text-apricot' : ''}`}
+    >
+      {face}
+    </button>
+  )
+  return (
+    <div ref={box} className="relative">
+      <div className="flex gap-2">
+        {tab('map', 'Island map', <MapIcon />)}
+        {tab('world', `Time, weather and season. It is ${clock}, ${phase}`, <PhaseIcon />)}
+        {tab('progress', `Progress: ${zones} of ${ZONE_IDS.length} zones and ${found} hidden places`, (
+          <svg viewBox="0 0 36 36" className="!size-8" aria-hidden="true">
+            <circle cx="18" cy="18" r="14.5" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="3" />
+            <circle cx="18" cy="18" r="14.5" fill="none" stroke="#ffc27a" strokeWidth="3" strokeLinecap="round" pathLength="1" strokeDasharray={`${done} 1`} opacity={done ? 1 : 0} transform="rotate(-90 18 18)" />
+            <text x="18" y="22" textAnchor="middle" fontSize="11" fontWeight="800" fill="currentColor" stroke="none">{zones + found}</text>
+          </svg>
+        ))}
+        <ResumeButton label={<Download />} aria-label="Download resume" className="hud hud-icon !size-11" />
+      </div>
+      <AnimatePresence>
+        {open && !busy && (
+          <motion.div
+            key={open} className="absolute top-full left-0 z-20 mt-2 origin-top-left [@media(max-height:499px)]:left-44"
+            initial={{ opacity: 0, y: -6, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.18 }}
+          >
+            {open === 'map' && (
+              <div className="flex flex-col items-center gap-2 pt-1">
+                <Minimap />
+                <button type="button" onClick={() => { setOpen(null); openMap() }} className="hud hud-pill">World map</button>
+              </div>
+            )}
+            {open === 'world' && <WorldControls />}
+            {open === 'progress' && <Checklist />}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
@@ -280,7 +361,7 @@ function MilestoneScroll() {
 
   const m = milestones[index]
   return (
-    <div className="absolute top-4 left-1/2 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2" aria-live="polite">
+    <div className="absolute top-4 left-1/2 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 max-sm:top-32" aria-live="polite">
       <AnimatePresence mode="wait">
         {m && (
           <motion.div key={index} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
@@ -385,12 +466,22 @@ export default function Hud({ touch }) {
     if (s.discovered !== prev.discovered || (s.achievement && !prev.achievement)) robot('happy')
   }), [])
 
+  const small = useSmallScreen()
   const openMap = () => useGameStore.getState().openPanel({ type: 'map' })
   const toggleMute = () => {
     setMuted(!muted)
     setMutedState(!muted)
     if (muted) setTimeout(() => robot('hello'), SOUND_ON_HELLO_MS)
   }
+
+  const sound = (
+    <button
+      type="button" onClick={toggleMute} onPointerEnter={tick} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+      title={muted ? 'Sound off' : 'Sound on'} className={`hud hud-icon ${small ? '!size-11' : ''} ${muted ? 'text-cream/70' : 'text-lagoon'}`}
+    >
+      {muted ? <SoundOff /> : <SoundOn />}
+    </button>
+  )
 
   return (
     <>
@@ -401,42 +492,42 @@ export default function Hud({ touch }) {
       {ready && arriving && <ArrivalOverlay />}
       {ready && !arriving && (
         <motion.div
-          className="pointer-events-none fixed inset-0 z-10 select-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+          className="hud-safe pointer-events-none fixed z-10 select-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
         >
-          <div className="absolute top-3 left-3 flex flex-col items-start gap-2 sm:top-4 sm:left-4">
-            <PlayerCard />
-            <Checklist />
-            {/* On phones these sit here so they don't cover the character's speech bubble. */}
-            <div className="flex gap-2 sm:hidden">
-              <button type="button" onClick={openMap} aria-label="World map" className="hud hud-icon"><MapIcon /></button>
-              <ResumeButton label={<Download />} aria-label="Download resume" className="hud hud-icon" />
+          {small ? (
+            <div className="absolute inset-x-3 top-3 flex flex-col items-start gap-2">
+              <div className="flex w-full items-center justify-between gap-2">
+                <PlayerCard />
+                <div className="flex shrink-0 gap-2">
+                  {sound}
+                  <button type="button" onClick={() => setMode('classic')} aria-label="Classic view" className="hud hud-icon !size-11"><Layout /></button>
+                </div>
+              </div>
+              <PocketHud openMap={openMap} />
             </div>
-          </div>
-
-          <div className="absolute top-3 right-3 flex flex-col items-end gap-2 sm:top-4 sm:right-4">
-            <div className="flex gap-2">
-              <button
-                type="button" onClick={toggleMute} onPointerEnter={tick} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
-                title={muted ? 'Sound off' : 'Sound on'} className={`hud hud-icon ${muted ? 'text-cream/70' : 'text-lagoon'}`}
-              >
-                {muted ? <SoundOff /> : <SoundOn />}
-              </button>
-              <button type="button" onClick={() => setMode('classic')} onPointerEnter={tick} className="hud hud-pill">
-                <Layout className="size-4" />
-                <span className="sm:hidden">Classic</span>
-                <span className="hidden sm:inline">Classic view</span>
-              </button>
-            </div>
-            <Minimap />
-            <WorldControls />
-            <div className="hidden flex-col items-end gap-2 sm:flex">
-              <button type="button" onClick={openMap} onPointerEnter={tick} className="hud hud-pill">
-                <MapIcon className="size-4" /> World map <span className="keycap !h-5 !min-w-5 !px-1 !text-[10px]">M</span>
-              </button>
-              <ResumeButton label={<><Download className="size-4" /> Download resume</>} className="hud hud-pill" />
-            </div>
-          </div>
+          ) : (
+            <>
+              <div className="absolute top-4 left-4 flex flex-col items-start gap-2">
+                <PlayerCard />
+                <Checklist />
+              </div>
+              <div className="absolute top-4 right-4 flex flex-col items-end gap-2">
+                <div className="flex gap-2">
+                  {sound}
+                  <button type="button" onClick={() => setMode('classic')} onPointerEnter={tick} className="hud hud-pill">
+                    <Layout className="size-4" /> Classic view
+                  </button>
+                </div>
+                <Minimap />
+                <WorldControls />
+                <button type="button" onClick={openMap} onPointerEnter={tick} className="hud hud-pill">
+                  <MapIcon className="size-4" /> World map {!touch && <span className="keycap !h-5 !min-w-5 !px-1 !text-[10px]">M</span>}
+                </button>
+                <ResumeButton label={<><Download className="size-4" /> Download resume</>} className="hud hud-pill" />
+              </div>
+            </>
+          )}
 
           <MilestoneScroll />
           {touch && !signPrompt && !nearby && <Tutorial touch={touch} />}
