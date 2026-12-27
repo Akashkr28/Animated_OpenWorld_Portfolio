@@ -47,9 +47,11 @@ Don't create a new material or download a texture when one of these fits.
 | Lit windows and other glowing shapes | `bulb` or `shaped` in `world/glow.js` |
 | Cracked plaster over brick | `plaster` in `cabin/materials.js` (shader in `mill/plaster.js`), as on the windmill |
 | Mossy stone | Any stone colour in `mesher`'s extra colours with a paint value above 0, which says how mossy it is |
+| Old rock with cracks, lichen, shaded moss and a damp foot | `stoneSkin` in `grove/skin.js`, on shapes from `hew` in `grove/stones.js` |
+| Clear crystal | `crystalMaterial` in `grove/crystal.js`. It traces light through its own planes, so change the shape there |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -94,6 +96,8 @@ Good to know:
 - In winter the names on the weather menu change (`weatherLabel`): rain is Snowfall and a storm is a Blizzard.
 - The windmill's sails pass just outside its balcony. Lengthening them, widening the balcony or flattening `HUB.tilt` makes them hit.
   Its yard is laid out in `MILL` in `world/layout.js`, which also keeps the grass and snow off it.
+- The grove's crystal lights its surroundings through `groveLight` in `world/lamps.js`, which `campLight` and the grass already call.
+  The bare soil under its stones assumes they stay evenly spaced (`GROVE` in `world/layout.js`).
 - Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
 - Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.

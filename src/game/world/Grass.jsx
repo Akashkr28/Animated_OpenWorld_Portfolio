@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
 import { distToEdge, distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
-import { CAMP, insideHouse, nearSocial, porchHeight, millGrass } from './layout'
+import { CAMP, insideHouse, nearSocial, porchHeight, millGrass, groveGrass } from './layout'
 import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
@@ -124,6 +124,7 @@ function buildMaterial(robot, reach) {
         float faces = aPhase * 6.283 + aRoot.x * 2.0;
         vBlade = normalize(vec3(cos(faces) * 0.34 + bend.x * 0.4, 1.0, sin(faces) * 0.34 + bend.y * 0.4));
         vLamp = postLight(aRoot.xyz + vec3(0.0, 0.2, 0.0), vec3(0.0, 1.0, 0.0)) * mix(0.55, 1.15, aTip);
+        vLamp += groveLight(aRoot.xyz + vec3(0.0, 0.2, 0.0), vec3(0.0, 1.0, 0.0)) * mix(0.5, 1.2, aTip);
 
         // Dark at the root and bright at the tip, with gusts showing as a passing sheen.
         vGrass = aTint.rgb * mix(mix(0.95, 0.72, smoothstep(0.15, 0.7, size)), 1.06, aTip) * (1.0 + gust * aTip * 0.22);
@@ -155,14 +156,14 @@ function growth(x, z, h, nearEdge) {
   if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || porchHeight(x - 0.15, z) > 0 || nearWalkway(x, z).gap < 0.15) return 0
   const size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h)
   if (!nearEdge) return nearSocial(x, z, 0.3) ? 0 : size
-  const mill = millGrass(x, z)
-  if (mill === 0) return 0
+  const worn = Math.min(millGrass(x, z), groveGrass(x, z))
+  if (worn === 0) return 0
   const river = distToRiver(x, z), wet = smoothstep(1, 2.2, river)
   if (river < 1) return 0
   const path = distToPath(x, z), zone = distToZone(x, z)
   const lawn = path < 2 || zone < 0 || nearSocial(x, z, 0.3) ? 0 : smoothstep(2, 3.4, path) * smoothstep(0, 1.4, zone)
   const verge = smoothstep(-0.12, 1.1, distToEdge(x, z)) * (Math.hypot(CAMP.x - x, CAMP.z - z) > 3 ? 1 : 0)
-  return lawn >= verge * 0.85 ? size * lawn * wet * mill : -size * verge * 0.85 * wet * mill
+  return lawn >= verge * 0.85 ? size * lawn * wet * worn : -size * verge * 0.85 * wet * worn
 }
 
 function useField(dense) {

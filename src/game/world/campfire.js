@@ -54,7 +54,7 @@ export const CAMP_GLSL = /* glsl */ `
   ${POSTS_GLSL}
   vec3 campLight(vec3 at, vec3 n) {
     vec2 away = at.xz - uCampfire.xz;
-    vec3 posts = postLight(at, n);
+    vec3 posts = postLight(at, n) + groveLight(at, n);
     return dot(away, away) > 180.0 ? posts : posts + fireLight(at, n) + lampLight(at, n);
   }
 `

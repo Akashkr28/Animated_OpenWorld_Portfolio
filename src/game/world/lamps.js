@@ -54,7 +54,7 @@ function nearestLamp() {
   t.needsUpdate = true
   return t
 }
-export const lampUniforms = { uPosts: { value: nearestLamp() }, uPostLight: { value: new THREE.Vector2() } } // brightness, time
+export const lampUniforms = { uPosts: { value: nearestLamp() }, uPostLight: { value: new THREE.Vector2() }, uGrove: { value: new THREE.Vector4(0, -99, 0, 0) }, uGroveTint: { value: new THREE.Color() } } // brightness, time. Then the grove's crystal: where it is and how bright, and its colour
 export const flicker = (x, z, t) => 0.95 + Math.sin(t * 8.3 + x * 3.1) * 0.025 + Math.sin(t * 13.1 + z * 2.3) * 0.025
 export function updateLamps() { lampUniforms.uPostLight.value.set(env.dark, world.uTime.value) }
 
@@ -80,6 +80,15 @@ export const POSTS_GLSL = /* glsl */ `
     shade *= 1.0 - 0.3 * pow(0.5 + 0.5 * cos(6.0 * atan(to.z, to.x)), 9.0) * smoothstep(0.3, 1.2, length(to.xz)) * (1.0 - smoothstep(2.5, 6.0, d));
     float power = uPostLight.x * own * lamp.w * 5.0 * shade * (0.12 + 0.88 * max(dot(n, dir), 0.0)) / (1.35 + d2 * 0.62) * (1.0 - smoothstep(far * 0.55, far, d));
     return vec3(1.0, 0.45, 0.11) * power;
+  }
+  uniform vec4 uGrove;
+  uniform vec3 uGroveTint;
+  vec3 groveLight(vec3 at, vec3 n) {
+    vec3 to = uGrove.xyz - at;
+    float d2 = dot(to, to);
+    if (d2 > 110.0) return vec3(0.0);
+    float d = sqrt(d2);
+    return uGroveTint * uGrove.w * (0.2 + 0.8 * max(dot(n, to / d), 0.0)) * 1.7 / (0.9 + d2 * 0.34) * (1.0 - smoothstep(5.5, 10.4, d));
   }
   // Near a lamp your eye settles on its warmth, and moonlight stops looking blue. Without this the two
   // mix to a pale pink on snow.

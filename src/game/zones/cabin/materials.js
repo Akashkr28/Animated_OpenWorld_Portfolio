@@ -96,7 +96,7 @@ export const LIGHT = /* glsl */ `
 `
 
 // Leans a normal along a texture's own directions, found from how its mapping changes on screen.
-const LEAN = /* glsl */ `
+export const LEAN = /* glsl */ `
   vec3 lean(vec3 n, vec2 uv, vec2 tilt) {
     vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
     vec2 tx = dFdx(uv), ty = dFdy(uv);

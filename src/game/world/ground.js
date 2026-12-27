@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { isTouchDevice } from '../../lib/device'
 import { SPAN } from './heightfield'
-import { CAMP, FLOORS, PATHS } from './layout'
+import { CAMP, FLOORS, GROVE, PATHS } from './layout'
 import { groundMaps } from './textures'
 import { world } from './uniforms'
 
@@ -142,6 +142,16 @@ export const GROUND_GLSL = /* glsl */ `
     float beach = 1.0 - smoothstep(0.4, 0.68, at.y + ((n1 - 0.5) * 0.42 + (n2 - 0.5) * 0.24 + (n3 - 0.5) * 0.14) * (1.0 - smoothstep(0.52, 0.69, at.y)));
     // Bare earth shows in worn patches, on banks, and along the verge of every path.
     float bare = smoothstep(0.7, 0.88, broad + (n2 - 0.5) * 0.34 + (n3 - 0.5) * 0.16 + steep * 0.3) * 0.8 + smoothstep(-1.2, 0.0, path.x + ragged * 1.5) * 0.5;
+    // Trodden soil round each standing stone. They're evenly spaced, so turning to the nearest one finds it.
+    vec2 grove = at.xz - vec2(${f(GROVE.x)}, ${f(GROVE.z)});
+    float ringed = length(grove);
+    if (ringed < ${f(GROVE.ring + 3)}) {
+      float step_ = ${f((Math.PI * 2) / GROVE.count)}, turn_ = atan(grove.y, grove.x);
+      turn_ -= floor(turn_ / step_ + 0.5) * step_;
+      float gap_ = length(vec2(cos(turn_), sin(turn_)) * ringed - vec2(${f(GROVE.ring)}, 0.0));
+      bare = max(bare, (1.0 - smoothstep(0.55, 1.25, gap_ + ragged * 0.75)) * 1.15);
+      bare = max(bare, (1.0 - smoothstep(0.2, 1.5, ringed + ragged * 1.6)) * 0.55);
+    }
     float leafy = smoothstep(0.5, 0.64, gNoise(at.xz * 0.12 + 71.0) * 0.65 + n1 * 0.35);
     // Between the wheel tracks nobody treads, and grass creeps back.
     float crown = (1.0 - smoothstep(0.1, 0.36, path.y + (n3 - 0.5) * 0.3)) * smoothstep(0.42, 0.62, n1 * 0.5 + n2 * 0.5) * 0.8;

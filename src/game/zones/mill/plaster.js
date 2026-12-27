@@ -4,16 +4,9 @@ import { AROUND, DECK, RADIUS_GLSL, WINDOWS, WRAP } from './plan'
 // metres up it. The windows are cut out here, and their deep sides, marked in vInfo.z, are left alone.
 const f = (v) => v.toFixed(3), round = (n) => f(n / AROUND) // whole repeats round the tower, so nothing shows a seam
 const cells = (n) => `vec2(${f(n / AROUND)}, ${f(n / AROUND)})`
-export const PLASTER = {
-  head: /* glsl */ `
-    float wallRise = 0.0, windowEdge = 9.0;
+// `crackAt` is shared with the standing stones in the grove.
+export const CRACK_GLSL = /* glsl */ `
     vec2 cellHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-    float drifts(vec2 p, float wrap) {
-      vec2 id = floor(p), t = fract(p);
-      t = t * t * (3.0 - 2.0 * t);
-      vec2 a = vec2(mod(id.x, wrap), id.y), b = vec2(mod(id.x + 1.0, wrap), id.y);
-      return mix(mix(cellHash(a).x, cellHash(b).x, t.x), mix(cellHash(a + vec2(0.0, 1.0)).x, cellHash(b + vec2(0.0, 1.0)).x, t.x), t.y);
-    }
     // Distance to the nearest join in a crazy paving of cells, where plaster cracks.
     float crackAt(vec2 p, float wrap) {
       vec2 id = floor(p), in_ = fract(p);
@@ -26,6 +19,16 @@ export const PLASTER = {
         if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
       }
       return sqrt(d2) - sqrt(d1);
+    }`
+export const PLASTER = {
+  head: /* glsl */ `
+    float wallRise = 0.0, windowEdge = 9.0;
+    ${CRACK_GLSL}
+    float drifts(vec2 p, float wrap) {
+      vec2 id = floor(p), t = fract(p);
+      t = t * t * (3.0 - 2.0 * t);
+      vec2 a = vec2(mod(id.x, wrap), id.y), b = vec2(mod(id.x + 1.0, wrap), id.y);
+      return mix(mix(cellHash(a).x, cellHash(b).x, t.x), mix(cellHash(a + vec2(0.0, 1.0)).x, cellHash(b + vec2(0.0, 1.0)).x, t.x), t.y);
     }`,
   color: /* glsl */ `
     float up_ = vBrick.y, inside_ = vInfo.z;

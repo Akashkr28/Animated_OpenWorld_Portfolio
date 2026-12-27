@@ -105,6 +105,27 @@ export function millGrass(x, z) {
   return Math.min(1, Math.max(0, gap / 0.8))
 }
 
+// The ring of standing stones in the grove, evenly spaced, with the way in from the path between the first two.
+export const GROVE = { x: landmark('grove').x, z: landmark('grove').z, ring: 6.5, count: 8, fallen: 3, broken: 6 }
+export const groveStones = Array.from({ length: GROVE.count }, (_, i) => {
+  const a = (i / GROVE.count) * Math.PI * 2
+  return { i, a, x: GROVE.x + Math.cos(a) * GROVE.ring, z: GROVE.z + Math.sin(a) * GROVE.ring, high: 1.9 + (i % 3) * 0.5 }
+})
+// Grass is worn away right beside the stones and short around them, and thin in the middle under the crystal.
+export function groveGrass(x, z) {
+  const out = Math.hypot(x - GROVE.x, z - GROVE.z)
+  if (out > 11) return 1
+  let gap = Infinity
+  for (const s of groveStones) {
+    let d = Math.hypot(x - s.x, z - s.z)
+    if (s.i === GROVE.fallen) for (const k of [-0.9, 0.9]) d = Math.min(d, Math.hypot(x - s.x - Math.cos(s.a + 0.45) * k, z - s.z - Math.sin(s.a + 0.45) * k))
+    gap = Math.min(gap, d)
+  }
+  if (gap < 0.62) return 0
+  const by = 0.24 + 0.76 * Math.min(1, Math.max(0, (gap - 0.8) / 1.5)), middle = 0.42 + 0.58 * Math.min(1, Math.max(0, (out - 2.2) / 3))
+  return Math.min(by, middle)
+}
+
 export const PLAZA_LAMPS = [0.5, 1.6, 2.5, 3.65, 4.6, 5.6].map((a) => [ZONES.spawn.x + Math.cos(a) * 10, ZONES.spawn.z + Math.sin(a) * 10])
 
 // Lantern posts every so often along the wilderness trails.

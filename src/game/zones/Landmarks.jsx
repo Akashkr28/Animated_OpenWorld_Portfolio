@@ -1,53 +1,20 @@
-import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useMemo } from 'react'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
-import * as THREE from 'three'
 import { heightAt, WALKWAYS } from '../world/heightfield'
 import { landmark } from '../world/layout'
-import { env } from '../world/environment'
-import { world } from '../world/uniforms'
 import LanternTower from './lamps/LanternTower'
 import LampPosts from './lamps/LampPosts'
 import Campsite from './camp/Campsite'
 import Boat from './bridges/Boat'
 import Flag from './bridges/Flag'
 import Walkway from './bridges/Walkway'
+import Grove from './grove/Grove'
 import Windmill from './mill/Windmill'
 import { frames } from './bridges/frame'
 
 const STONE = '#9a948a'
 
 const at = (id) => { const l = landmark(id); return [l.x, heightAt(l.x, l.z), l.z] }
-
-function Grove() {
-  const [x, y, z] = at('grove')
-  const crystal = useRef()
-  const stones = useMemo(() => Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * Math.PI * 2
-    return [x + Math.cos(a) * 6.5, z + Math.sin(a) * 6.5, 1.9 + (i % 3) * 0.5, a]
-  }), [x, z])
-  useFrame(() => {
-    crystal.current.rotation.y = world.uTime.value * 0.6
-    crystal.current.material.color.set('#7ad7f0').lerp(new THREE.Color('#c8b6ff'), env.night)
-  })
-  return (
-    <>
-      {stones.map(([sx, sz, h, a], i) => (
-        <mesh key={i} position={[sx, heightAt(sx, sz) + h / 2, sz]} rotation-y={-a} scale={[0.7, h, 0.5]} castShadow>
-          <boxGeometry />
-          <meshStandardMaterial roughness={0.85} color="#807c74" flatShading />
-        </mesh>
-      ))}
-      <mesh ref={crystal} position={[x, y + 2, z]}>
-        <octahedronGeometry args={[0.8, 0]} />
-        <meshBasicMaterial />
-      </mesh>
-      <RigidBody type="fixed" colliders={false}>
-        {stones.map(([sx, sz, h], i) => <CylinderCollider key={i} args={[h / 2, 0.5]} position={[sx, heightAt(sx, sz) + h / 2, sz]} />)}
-      </RigidBody>
-    </>
-  )
-}
 
 function Ruins() {
   const [x, , z] = at('ruins')
