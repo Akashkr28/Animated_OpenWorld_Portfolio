@@ -108,9 +108,9 @@ function PlayerCard() {
   )
 }
 
-function Checklist() {
+function Checklist({ start = true }) {
   const visited = useGameStore((s) => s.visited)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(start)
   const count = ZONE_IDS.filter((z) => visited[z]).length
   const discovered = useGameStore((s) => Object.keys(s.discovered).length)
   const hidden = Object.keys(discoveries).length
@@ -148,7 +148,8 @@ function Checklist() {
   )
 }
 
-function WorldControls() {
+// `beside` opens the choices to the side, where there's no room underneath.
+function WorldControls({ beside = false }) {
   const weather = useGameStore((s) => s.weather)
   const season = useGameStore((s) => s.season) ?? 'summer'
   const clock = useGameStore((s) => s.clock)
@@ -206,7 +207,7 @@ function WorldControls() {
       <AnimatePresence>
         {picking && (
           <motion.ul
-            className="hud absolute top-full right-0 z-10 mt-2 grid w-52 grid-cols-2 gap-1 rounded-2xl p-1.5 max-sm:right-auto max-sm:left-0"
+            className={`hud absolute z-10 grid w-52 grid-cols-2 gap-1 rounded-2xl p-1.5 ${beside ? 'top-0 left-full ml-2' : 'top-full right-0 mt-2 max-sm:right-auto max-sm:left-0'}`}
             initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16 }}
           >
@@ -229,20 +230,20 @@ function WorldControls() {
 }
 
 // Phones held either way up: too narrow or too short for the full set of panels.
-const SMALL = '(max-width: 639px), (max-height: 499px)'
-function useSmallScreen() {
-  const [small, setSmall] = useState(() => window.matchMedia(SMALL).matches)
+const SHORT = '(max-height: 499px)', SMALL = `(max-width: 639px), ${SHORT}`
+function useScreen(which) {
+  const [small, setSmall] = useState(() => window.matchMedia(which).matches)
   useEffect(() => {
-    const query = window.matchMedia(SMALL), change = () => setSmall(query.matches)
+    const query = window.matchMedia(which), change = () => setSmall(query.matches)
     query.addEventListener('change', change)
     return () => query.removeEventListener('change', change)
-  }, [])
+  }, [which])
   return small
 }
 
 // On a small screen the map, time and progress are icons, and one opens at a time. Touching the island
 // closes it again, so nothing is left covering the view.
-function PocketHud({ openMap }) {
+function PocketHud({ openMap, short }) {
   const [open, setOpen] = useState(null)
   const box = useRef()
   const phase = useGameStore((s) => s.phase)
@@ -290,18 +291,18 @@ function PocketHud({ openMap }) {
       <AnimatePresence>
         {open && !busy && (
           <motion.div
-            key={open} className="absolute top-full left-0 z-20 mt-2 origin-top-left [@media(max-height:499px)]:left-44"
+            key={open} className="absolute top-full left-0 z-20 mt-2 origin-top-left"
             initial={{ opacity: 0, y: -6, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
             transition={{ duration: 0.18 }}
           >
             {open === 'map' && (
-              <div className="flex flex-col items-center gap-2 pt-1">
+              <div className={`flex items-center gap-2 pt-1 ${short ? '' : 'flex-col'}`}>
                 <Minimap />
                 <button type="button" onClick={() => { setOpen(null); openMap() }} className="hud hud-pill">World map</button>
               </div>
             )}
-            {open === 'world' && <WorldControls />}
-            {open === 'progress' && <Checklist />}
+            {open === 'world' && <WorldControls beside={short} />}
+            {open === 'progress' && <Checklist start={!short} />}
           </motion.div>
         )}
       </AnimatePresence>
@@ -466,7 +467,7 @@ export default function Hud({ touch }) {
     if (s.discovered !== prev.discovered || (s.achievement && !prev.achievement)) robot('happy')
   }), [])
 
-  const small = useSmallScreen()
+  const small = useScreen(SMALL), short = useScreen(SHORT)
   const openMap = () => useGameStore.getState().openPanel({ type: 'map' })
   const toggleMute = () => {
     setMuted(!muted)
@@ -499,12 +500,13 @@ export default function Hud({ touch }) {
             <div className="absolute inset-x-3 top-3 flex flex-col items-start gap-2">
               <div className="flex w-full items-center justify-between gap-2">
                 <PlayerCard />
-                <div className="flex shrink-0 gap-2">
+                {short && <PocketHud openMap={openMap} short />}
+                <div className={`flex shrink-0 gap-2 ${short ? 'ml-auto' : ''}`}>
                   {sound}
                   <button type="button" onClick={() => setMode('classic')} aria-label="Classic view" className="hud hud-icon !size-11"><Layout /></button>
                 </div>
               </div>
-              <PocketHud openMap={openMap} />
+              {!short && <PocketHud openMap={openMap} />}
             </div>
           ) : (
             <>

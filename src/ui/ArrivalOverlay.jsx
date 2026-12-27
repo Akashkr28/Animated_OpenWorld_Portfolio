@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Color } from 'three'
 import { endArrival } from '../game/Arrival'
 import { world } from '../game/world/uniforms'
+import { isTouchDevice } from '../lib/device'
 
 // Clouds the visitor falls out of, tinted to match the sky at this time of day.
 export default function ArrivalOverlay() {
@@ -19,7 +20,7 @@ export default function ArrivalOverlay() {
         type="button" onClick={endArrival}
         className="hud hud-pill pointer-events-auto absolute right-4 bottom-6"
       >
-        Skip intro <span aria-hidden="true" className="keycap !h-5 !min-w-5 !px-1 !text-[10px]">Any key</span>
+        Skip intro {!isTouchDevice() && <span aria-hidden="true" className="keycap !h-5 !min-w-5 !px-1 !text-[10px]">Any key</span>}
       </button>
     </div>
   )
