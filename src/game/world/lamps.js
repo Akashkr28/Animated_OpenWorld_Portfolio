@@ -55,6 +55,8 @@ function nearestLamp() {
   return t
 }
 export const lampUniforms = { uPosts: { value: nearestLamp() }, uPostLight: { value: new THREE.Vector2() }, uGrove: { value: new THREE.Vector4(0, -99, 0, 0) }, uGroveTint: { value: new THREE.Color() } } // brightness, time. Then the grove's crystal: where it is and how bright, and its colour
+// The grove's crystal and the temple's altar are 70 m apart and share `uGrove`. Each sets it only this near, fading out in between.
+export const GLOW_REACH = [27, 34]
 export const flicker = (x, z, t) => 0.95 + Math.sin(t * 8.3 + x * 3.1) * 0.025 + Math.sin(t * 13.1 + z * 2.3) * 0.025
 export function updateLamps() { lampUniforms.uPostLight.value.set(env.dark, world.uTime.value) }
 

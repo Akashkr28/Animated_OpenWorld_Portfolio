@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heights, mulberry32, SEG, slopeAt, SPAN, WALKWAYS } from './heightfield'
-import { CAMP, fromMill, GROVE, groveStones, HOUSE, MILL, PATHS, PORCH, RIVER, SOCIAL, ZONES } from './layout'
+import { CAMP, fromMill, GROVE, groveStones, HOUSE, MILL, PATHS, PORCH, RIVER, RUINS, SOCIAL, ZONES } from './layout'
 import { env } from './environment'
 import { isTouchDevice } from '../../lib/device'
 
@@ -76,6 +76,14 @@ const map = (() => {
     const t = k / STEPS, a = s.a + (s.i === GROVE.fallen ? 0.45 : 1.25), from = s.i === GROVE.fallen ? -1.1 : 0, to = s.i === GROVE.fallen ? 1.1 : 1.3
     c.strokeStyle = `rgb(${255 * (1 - t * 0.86)},0,0)`
     line([from, to].map((d) => ({ x: s.x + Math.cos(a) * d, z: s.z + Math.sin(a) * d })), 1.75 - t * 1.0)
+  }
+  // The temple stands in the wind off the sea, so its floor only holds a thin, patchy cover.
+  for (let k = 1; k <= STEPS; k++) {
+    const t = k / STEPS, out = 3.2 - t * 2.3
+    c.fillStyle = `rgb(${255 * (1 - t * 0.81)},0,0)`
+    c.beginPath()
+    c.roundRect(at(RUINS.x + RUINS.x0 - out), at(RUINS.z + RUINS.z0 - out), (RUINS.x1 - RUINS.x0 + out * 2) * px, (RUINS.z1 - RUINS.z0 + out * 2 + 0.4) * px, (out + 0.3) * px)
+    c.fill()
   }
   // Bridges and piers stay clear, with the snow ramping away on every side of the deck.
   c.lineCap = 'butt'

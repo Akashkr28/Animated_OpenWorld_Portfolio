@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { player } from '../../player/playerState'
 import { env } from '../../world/environment'
 import { heightAt } from '../../world/heightfield'
-import { lampUniforms } from '../../world/lamps'
+import { GLOW_REACH, lampUniforms } from '../../world/lamps'
 import { GROVE, groveStones } from '../../world/layout'
 import { NOT_REFLECTED } from '../../world/mirror'
 import { world } from '../../world/uniforms'
@@ -44,8 +44,11 @@ export default function Grove() {
     u.uLight.value = 0.18 + env.dark * 0.82
     u.uSun.value.copy(env.light.dir)
     u.uSunlight.value = Math.min(1, env.light.intensity) * (1 - env.cloud * 0.7)
+    // Shares its light with the temple's altar, whichever is near.
+    const far = Math.hypot(at.x - GROVE.x, at.z - GROVE.z)
+    if (far > GLOW_REACH[1]) return
     lampUniforms.uGroveTint.value.copy(tint).lerp(SHINE, 0.65)
-    lampUniforms.uGrove.value.set(GROVE.x, y + crystal.current.position.y, GROVE.z, (0.3 + env.dark * 1.8) * (1 - env.seasonMix.winter * 0.62) * (0.95 + Math.sin(t * 1.3) * 0.05))
+    lampUniforms.uGrove.value.set(GROVE.x, y + crystal.current.position.y, GROVE.z, (0.3 + env.dark * 1.8) * (1 - env.seasonMix.winter * 0.62) * (0.95 + Math.sin(t * 1.3) * 0.05) * (1 - THREE.MathUtils.smoothstep(far, ...GLOW_REACH)))
   })
 
   return (

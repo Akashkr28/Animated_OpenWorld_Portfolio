@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { isTouchDevice } from '../../lib/device'
 import { SPAN } from './heightfield'
-import { CAMP, FLOORS, GROVE, PATHS } from './layout'
+import { CAMP, FLOORS, GROVE, PATHS, RUINS } from './layout'
 import { groundMaps } from './textures'
 import { world } from './uniforms'
 
@@ -152,6 +152,9 @@ export const GROUND_GLSL = /* glsl */ `
       bare = max(bare, (1.0 - smoothstep(0.55, 1.25, gap_ + ragged * 0.75)) * 1.15);
       bare = max(bare, (1.0 - smoothstep(0.2, 1.5, ringed + ragged * 1.6)) * 0.55);
     }
+    // Trodden earth on the temple's bank, with grass creeping back over it.
+    vec2 temple = abs(at.xz - vec2(${f(RUINS.x)}, ${f(RUINS.z + (RUINS.z0 + RUINS.z1) / 2)})) - vec2(${f(RUINS.x1)}, ${f((RUINS.z1 - RUINS.z0) / 2)});
+    bare = max(bare, (1.0 - smoothstep(-0.1, 1.5, max(temple.x, temple.y) + ragged)) * (0.45 + n2 * 0.55));
     float leafy = smoothstep(0.5, 0.64, gNoise(at.xz * 0.12 + 71.0) * 0.65 + n1 * 0.35);
     // Between the wheel tracks nobody treads, and grass creeps back.
     float crown = (1.0 - smoothstep(0.1, 0.36, path.y + (n3 - 0.5) * 0.3)) * smoothstep(0.42, 0.62, n1 * 0.5 + n2 * 0.5) * 0.8;

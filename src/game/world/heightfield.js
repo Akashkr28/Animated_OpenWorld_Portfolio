@@ -1,4 +1,4 @@
-import { FLOORS, ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, TOWER, WATERFALL, ZONES } from './layout'
+import { FLOORS, ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, RUINS, TOWER, WATERFALL, ZONES } from './layout'
 
 export const SPAN = 480
 export const SEG = 256
@@ -133,6 +133,13 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   let lowest = Infinity
   for (const p of RIVER) if (Math.hypot(p.x - x, p.z - z) < p.w + CELL * 0.75) lowest = Math.min(lowest, p.y)
   heights[j * N + i] = Math.min(heights[j * N + i], lowest - 0.45)
+}
+
+// The temple stands on a bank of packed earth, level from side to side, with its steps hiding the edges.
+export const RUINS_GROUND = sampleHeight(RUINS.x, RUINS.z)
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const x = i * CELL - SPAN / 2 - RUINS.x, z = j * CELL - SPAN / 2 - RUINS.z
+  if (x > RUINS.x0 + 0.9 && x < RUINS.x1 - 0.9 && z > RUINS.z0 + 0.9 && z < RUINS.z1 - 0.9) heights[j * N + i] = RUINS_GROUND + RUINS.soil
 }
 
 // Must match the triangulated terrain closely, so it interpolates the same grid.

@@ -1,5 +1,6 @@
 import { player } from './playerState'
 import { sleep } from '../sleep'
+import { kindle } from '../world/altar'
 import { HOUSE } from '../world/layout'
 import { useGameStore } from '../../store/useGameStore'
 
@@ -30,6 +31,7 @@ export function interact() {
   const { nearby, panel, openPanel } = useGameStore.getState()
   if (!nearby || panel || player.sleeping) return
   if (nearby.action === 'sleep') sleep()
+  else if (nearby.action === 'kindle') kindle()
   else if (nearby.action === 'enter') player.teleport = { x: HOUSE.x + 2.4, z: HOUSE.z }
   else if (nearby.link?.startsWith('mailto:')) window.location.href = nearby.link
   else if (nearby.link) window.open(nearby.link, '_blank', 'noopener')

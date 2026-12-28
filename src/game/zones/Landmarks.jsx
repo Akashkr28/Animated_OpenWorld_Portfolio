@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { CylinderCollider, RigidBody } from '@react-three/rapier'
 import { heightAt, WALKWAYS } from '../world/heightfield'
 import { landmark } from '../world/layout'
@@ -9,49 +8,13 @@ import Boat from './bridges/Boat'
 import Flag from './bridges/Flag'
 import Walkway from './bridges/Walkway'
 import Grove from './grove/Grove'
+import Ruins from './ruins/Ruins'
 import Windmill from './mill/Windmill'
 import { frames } from './bridges/frame'
 
 const STONE = '#9a948a'
 
 const at = (id) => { const l = landmark(id); return [l.x, heightAt(l.x, l.z), l.z] }
-
-function Ruins() {
-  const [x, , z] = at('ruins')
-  const columns = useMemo(() => [
-    [-6, -5, 6], [-2, -6, 3.4], [2, -6, 6], [6, -5, 2.2], [-6, 3, 4.6], [6, 3, 6], [-2, 5, 1.6], [2.6, 5, 3],
-  ].map(([cx, cz, h]) => [x + cx, z + cz, h]), [x, z])
-  return (
-    <>
-      {columns.map(([cx, cz, h], i) => {
-        const y = heightAt(cx, cz)
-        return (
-          <group key={i} position={[cx, y, cz]}>
-            <mesh position-y={0.2}>
-              <boxGeometry args={[1.5, 0.4, 1.5]} />
-              <meshStandardMaterial roughness={0.85} color={STONE} />
-            </mesh>
-            <mesh position-y={h / 2 + 0.3} rotation-z={i % 3 === 1 ? 0.05 : 0} castShadow>
-              <cylinderGeometry args={[0.46, 0.56, h, 8]} />
-              <meshStandardMaterial roughness={0.85} color="#b5afa3" flatShading />
-            </mesh>
-          </group>
-        )
-      })}
-      <mesh position={[x - 2, heightAt(x, z - 6) + 6.5, z - 6]} rotation-z={0.03} castShadow>
-        <boxGeometry args={[10, 0.7, 1.3]} />
-        <meshStandardMaterial roughness={0.85} color="#a8a296" flatShading />
-      </mesh>
-      <mesh position={[x + 1, heightAt(x + 1, z + 1) + 0.4, z + 1]} rotation={[0.1, 0.5, 0.2]} castShadow>
-        <cylinderGeometry args={[0.5, 0.5, 4, 8]} />
-        <meshStandardMaterial roughness={0.85} color="#b5afa3" flatShading />
-      </mesh>
-      <RigidBody type="fixed" colliders={false}>
-        {columns.map(([cx, cz, h], i) => <CylinderCollider key={i} args={[h / 2 + 0.3, 0.72]} position={[cx, heightAt(cx, cz) + h / 2 + 0.3, cz]} />)}
-      </RigidBody>
-    </>
-  )
-}
 
 function Summit() {
   const [x, y, z] = at('summit')

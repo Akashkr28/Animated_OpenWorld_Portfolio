@@ -48,10 +48,13 @@ Don't create a new material or download a texture when one of these fits.
 | Cracked plaster over brick | `plaster` in `cabin/materials.js` (shader in `mill/plaster.js`), as on the windmill |
 | Mossy stone | Any stone colour in `mesher`'s extra colours with a paint value above 0, which says how mossy it is |
 | Old rock with cracks, lichen, shaded moss and a damp foot | `stoneSkin` in `grove/skin.js`, on shapes from `hew` in `grove/stones.js` |
+| Cut limestone: columns, carved tops, mouldings, squared blocks | `turned` and `block` in `ruins/blocks.js`, with `stoneSkin({ built: true })`. `jagged` breaks an end off |
+| Ivy | `vine`, `climb` and `hang` in `ruins/ivy.js`, with `leafMaterial` |
+| Snow on any lumpy shape | `capOn` in `grove/stones.js` |
 | Clear crystal | `crystalMaterial` in `grove/crystal.js`. It traces light through its own planes, so change the shape there |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal), `zones/ruins/` (temple) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -98,6 +101,9 @@ Good to know:
   Its yard is laid out in `MILL` in `world/layout.js`, which also keeps the grass and snow off it.
 - The grove's crystal lights its surroundings through `groveLight` in `world/lamps.js`, which `campLight` and the grass already call.
   The bare soil under its stones assumes they stay evenly spaced (`GROVE` in `world/layout.js`).
+- The temple is laid out in `RUINS` in `world/layout.js`, which its stones, grass, soil and snow all read. The island is raised under it
+  (`heightfield.js`), so what grows or settles between the slabs needs nothing special. Its floor is 7 cm above that ground.
+- The altar's fire and the grove's crystal share one light, `uGrove`. Each sets it only within `GLOW_REACH`, so a third needs to be 70 m from both.
 - Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
 - Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.

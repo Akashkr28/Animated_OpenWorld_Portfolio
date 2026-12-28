@@ -22,11 +22,19 @@ const RING = ['slab', 'finger', 'blade', 'slab', 'hunched', 'blade', 'stump', 'h
 const LEANS = [[0.05, -0.05], [0.13, 0.03], [-0.07, 0.06], [0, 0], [0.06, -0.09], [-0.12, -0.04], [0.05, 0.08], [-0.05, 0.1]]
 
 // Softens the creases where two sides of the block meet, so corners look weathered and not cut.
-function wear(g) {
+export function wear(g, soft = 0.8) {
   g.computeVertexNormals()
-  const p = g.attributes.position, m = g.attributes.normal, sums = new Map(), key = (i) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, v = V()
-  for (let i = 0; i < p.count; i++) { const k = key(i); if (!sums.has(k)) sums.set(k, V()); sums.get(k).add(v.fromBufferAttribute(m, i)) }
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(m, i).lerp(sums.get(key(i)).clone().normalize(), 0.8).normalize(); m.setXYZ(i, v.x, v.y, v.z) }
+  // Points in the same place, to a tenth of a millimetre, are found by one number. Good for anything within 5 m of its middle.
+  const p = g.attributes.position.array, m = g.attributes.normal.array, count = p.length / 3, first = new Map(), group = new Uint32Array(count), sums = new Float32Array(p.length), whole = (v) => Math.round(v * 1e4) + 5e4
+  for (let i = 0; i < count; i++) {
+    const key = (whole(p[i * 3]) * 1e5 + whole(p[i * 3 + 1])) * 1e5 + whole(p[i * 3 + 2])
+    let k = first.get(key)
+    if (k === undefined) first.set(key, k = i)
+    group[i] = k
+    for (let c = 0; c < 3; c++) sums[k * 3 + c] += m[i * 3 + c]
+  }
+  const v = V(), to = V()
+  for (let i = 0; i < count; i++) v.fromArray(m, i * 3).lerp(to.fromArray(sums, group[i] * 3).normalize(), soft).normalize().toArray(m, i * 3)
 }
 
 // A stone standing upright with its foot at -SUNK. Remembers where each point was before it was leaned or
@@ -69,12 +77,33 @@ function hew(kind, tall, seed, { sunk = SUNK, mark = tall * 0.62, brokenFoot = f
   return g
 }
 
+// The highest point of some triangles over any (x, z), found through a grid of which triangle lies where.
+function heightOf(p, triangles, box) {
+  const N = 28, cells = Array.from({ length: N * N }, () => []), w = box.max.x - box.min.x || 1, d = box.max.z - box.min.z || 1
+  const cell = (v, low, size) => Math.min(N - 1, Math.max(0, Math.floor(((v - low) / size) * N)))
+  for (let i = 0; i < triangles.length; i += 3) {
+    const t = [0, 1, 2].flatMap((k) => [p.getX(triangles[i + k]), p.getY(triangles[i + k]), p.getZ(triangles[i + k])])
+    const i0 = cell(Math.min(t[0], t[3], t[6]), box.min.x, w), i1 = cell(Math.max(t[0], t[3], t[6]), box.min.x, w), j0 = cell(Math.min(t[2], t[5], t[8]), box.min.z, d), j1 = cell(Math.max(t[2], t[5], t[8]), box.min.z, d)
+    for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) cells[a * N + b].push(t)
+  }
+  return (x, z) => {
+    let best = -Infinity
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of cells[cell(x, box.min.x, w) * N + cell(z, box.min.z, d)]) {
+      const area = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+      if (Math.abs(area) < 1e-10) continue
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / area, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / area
+      if (u >= 0 && v >= 0 && u + v <= 1) best = Math.max(best, u * ay + v * by + (1 - u - v) * cy)
+    }
+    return best
+  }
+}
+
 // Snow lying on whatever part of a stone faces the sky, found by dropping points on to it.
-function capOn(s, g, frame, { above, depth, columns = 14, rows = 9, seed }) {
+export function capOn(s, g, frame, { above, depth, columns = 14, rows = 9, seed }) {
   const p = g.attributes.position, index = g.index.array, box = new THREE.Box3(), at = V(), keep = []
   for (let i = 0; i < p.count; i++) if (at.fromBufferAttribute(p, i).y > above) box.expandByPoint(at)
   for (let i = 0; i < index.length; i += 3) if (Math.max(p.getY(index[i]), p.getY(index[i + 1]), p.getY(index[i + 2])) > above - 0.1) keep.push(index[i], index[i + 1], index[i + 2])
-  const part = new THREE.BufferGeometry().setAttribute('position', p).setIndex(keep), stone = new THREE.Mesh(part), ray = new THREE.Raycaster(), down = V(0, -1, 0)
+  const heightOver = heightOf(p, keep, box)
   const middle = box.getCenter(V()), half = box.getSize(V()).multiplyScalar(0.47), start = s.thick.length
   s.frame = frame
   drape(s, {
@@ -83,9 +112,8 @@ function capOn(s, g, frame, { above, depth, columns = 14, rows = 9, seed }) {
       const a = u * 2 - 1, inside = 1 / Math.max(1, (Math.abs(a) ** 3 + Math.abs(w) ** 3) ** (1 / 3))
       for (let pull = inside; pull > 0.1; pull *= 0.93) {
         const x = middle.x + a * pull * half.x, z = middle.z + w * pull * half.z
-        ray.set(at.set(x, box.max.y + 1, z), down)
-        const hit = ray.intersectObject(stone)[0]
-        if (hit && hit.point.y > above) return { point: hit.point, up: V(a * 0.12, 1, w * 0.12).normalize(), uv: [x, z + Math.sign(w) * (box.max.y - hit.point.y) * 0.5] }
+        const y = heightOver(x, z)
+        if (y > above) return { point: V(x, y, z), up: V(a * 0.12, 1, w * 0.12).normalize(), uv: [x, z + Math.sign(w) * (box.max.y - y) * 0.5] }
       }
       return { point: middle.clone().setY(above), up: V(0, 1, 0), uv: [0, 0] }
     },

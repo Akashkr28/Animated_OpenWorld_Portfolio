@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
 import { distToEdge, distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
-import { CAMP, insideHouse, nearSocial, porchHeight, millGrass, groveGrass } from './layout'
+import { CAMP, insideHouse, nearSocial, porchHeight, millGrass, groveGrass, ruinGrass } from './layout'
 import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
@@ -156,7 +156,7 @@ function growth(x, z, h, nearEdge) {
   if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || porchHeight(x - 0.15, z) > 0 || nearWalkway(x, z).gap < 0.15) return 0
   const size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h)
   if (!nearEdge) return nearSocial(x, z, 0.3) ? 0 : size
-  const worn = Math.min(millGrass(x, z), groveGrass(x, z))
+  const worn = Math.min(millGrass(x, z), groveGrass(x, z), ruinGrass(x, z))
   if (worn === 0) return 0
   const river = distToRiver(x, z), wet = smoothstep(1, 2.2, river)
   if (river < 1) return 0
@@ -194,8 +194,11 @@ function useField(dense) {
       const rand = mulberry32((cx * 73856093) ^ (cz * 19349663))
       const midX = (cx + 0.5) * CELL, midZ = (cz + 0.5) * CELL
       const nearEdge = distToPath(midX, midZ) < CELL + 3.4 || distToZone(midX, midZ) < CELL + 1.4 || distToRiver(midX, midZ) < CELL + 2.2
+      const spread = Array.from({ length: 14 }, mulberry32(cx * 131 + cz))
       for (let i = 0; i < clumps; i++) {
-        const x = (cx + rand()) * CELL, z = (cz + rand()) * CELL
+        let x = (cx + rand()) * CELL, z = (cz + rand()) * CELL
+        // On the temple, whatever lands on stone looks for a gap instead, so what gaps there are grow thick.
+        for (let k = 1; k < 7 && ruinGrass(x, z) === 0; k++) { x = (cx + ((spread[k] + i * 0.7549) % 1)) * CELL; z = (cz + ((spread[k + 7] + i * 0.5698) % 1)) * CELL }
         const y = heightAt(x, z), spin = rand(), tall = rand(), bloom = rand()
         const size = growth(x, z, y, nearEdge)
         const o = (start + i) * 4

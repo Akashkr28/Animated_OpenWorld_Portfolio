@@ -66,7 +66,7 @@ export const LANDMARKS = [
   { id: 'falls', x: 79, z: -57, radius: 13, flat: 0 },
   { id: 'windmill', x: 114, z: 12, radius: 12, flat: 9 },
   { id: 'grove', x: -105, z: -45, radius: 12, flat: 10 },
-  { id: 'ruins', x: -64, z: -102, radius: 13, flat: 12 },
+  { id: 'ruins', x: -64, z: -102, radius: 13, flat: 12, arrival: [-64, -92.8] },
   { id: 'cove', x: -108, z: 76, radius: 11, flat: 8 },
   { id: 'pier', x: -12, z: 150, radius: 9, flat: 0 },
   { id: 'isle', x: -176, z: 130, radius: 13, flat: 0 },
@@ -124,6 +124,57 @@ export function groveGrass(x, z) {
   if (gap < 0.62) return 0
   const by = 0.24 + 0.76 * Math.min(1, Math.max(0, (gap - 0.8) / 1.5)), middle = 0.42 + 0.58 * Math.min(1, Math.max(0, (out - 2.2) / 3))
   return Math.min(by, middle)
+}
+
+// The ruined temple, measured from the middle of its floor, with the way in at +z. `floor` is how high it stands
+// above the ground in front, and the island itself is raised to `soil` underneath, so grass, snow and earth
+// lie between its slabs. Columns stand on a grid of four by four, round the outside only.
+export const RUINS = {
+  x: landmark('ruins').x, z: landmark('ruins').z, floor: 0.45, soil: 0.38, x0: -7.1, x1: 7.1, z0: -7, z1: 6,
+  steps: { rise: 0.15, front: 0.42, side: 0.3 }, altar: { x: 0, z: -1.3 },
+  // [x, z, height of the shaft]. A whole one is 4.9 and carries a capital. At 0 only the base is left.
+  columns: [
+    [-6, -6, 4.9], [-2, -6, 4.9], [2, -6, 4.9], [6, -6, 1.75], [-6, -2.25, 0.8], [6, -2.25, 0],
+    [-6, 1.5, 3.95], [6, 1.5, 4.9], [-6, 5.25, 0.45], [-2, 5.25, 1.25], [2, 5.25, 2.65], [6, 5.25, 0],
+  ],
+  // What's left of the inner room: [from x, from z, to x, to z, courses still standing from one end to the other].
+  walls: [[-3.3, -4, 0.7, -4, [4, 3, 2, 1, 1]], [1.7, -4, 3.3, -4, [1, 2]], [-3.3, -3.6, -3.3, -0.9, [3, 2, 1, 1]], [3.3, -3.6, 3.3, -2.2, [2, 1]]],
+  drums: [[-2.75, 3.95], [-3.25, 3.05], [-3.78, 2.05], [-4.4, 0.75]], // where a front column came down, in pieces
+}
+// The slabs of its floor, laid in rows of uneven lengths. Whole groups have gone, and grass grows there now.
+const chance = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) }
+export const templeSlabs = Array.from({ length: 10 }, (_, row) => {
+  const z0 = -6.1 + row * 1.12, list = []
+  for (let x = -6.2, k = 0; x < 6.1; k++) {
+    let to = x + 1 + chance(k, row + 3) * 0.75
+    if (to > 5.5) to = 6.2
+    const mx = (x + to) / 2, mz = z0 + 0.56, wild = Math.sin(mx * 0.9 + 1.3) * Math.cos(mz * 0.8 - 0.6) + Math.sin(mx * 0.37 - mz * 0.5 + 2) * 0.6
+    const altar = Math.abs(mx) < 2.1 && mz > -3 && mz < 0.6, aisle = Math.abs(mx) < 1.3 && mz > 0
+    list.push({ x0: x, x1: to, z0, z1: z0 + 1.12, id: row * 20 + k, gone: !altar && wild + (chance(k + 9, row) - 0.5) * 0.9 > (aisle ? 1.1 : 0.5) })
+    x = to
+  }
+  return list
+}).flat()
+const templeSolid = [
+  ...RUINS.columns.map(([x, z]) => [x, z, x, z, 0.72]), ...RUINS.walls.map(([ax, az, bx, bz]) => [ax, az, bx, bz, 0.36]),
+  [RUINS.altar.x - 0.5, RUINS.altar.z, RUINS.altar.x + 0.5, RUINS.altar.z, 1.05], ...RUINS.drums.map(([x, z]) => [x, z, x, z, 0.5]),
+]
+// Grass on the temple: none on stone, tufts in the joints, and a good stand of it where slabs have gone.
+export function ruinGrass(x, z) {
+  const lx = x - RUINS.x, lz = z - RUINS.z
+  if (Math.abs(lx) > 9 || Math.abs(lz) > 9) return 1
+  const { x0, x1, z0, z1, steps } = RUINS
+  if (lx < x0 || lx > x1 || lz < z0 || lz > z1) {
+    const out = Math.max(x0 - lx, lx - x1, z0 - lz, (lz - z1) * (steps.side / steps.front)) - steps.side * 2
+    return out < 0.03 ? 0 : Math.min(1, 0.5 + out * 0.6)
+  }
+  for (const [ax, az, bx, bz, r] of templeSolid) {
+    const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((lx - ax) * dx + (lz - az) * dz) / (dx * dx + dz * dz || 1)))
+    if (Math.hypot(ax + dx * t - lx, az + dz * t - lz) < r) return 0
+  }
+  const slab = templeSlabs.find((s) => lx >= s.x0 && lx < s.x1 && lz >= s.z0 && lz < s.z1)
+  if (!slab) return 0
+  return slab.gone ? 0.72 : Math.min(lx - slab.x0, slab.x1 - lx, lz - slab.z0, slab.z1 - lz) < 0.07 ? 0.42 : 0
 }
 
 export const PLAZA_LAMPS = [0.5, 1.6, 2.5, 3.65, 4.6, 5.6].map((a) => [ZONES.spawn.x + Math.cos(a) * 10, ZONES.spawn.z + Math.sin(a) * 10])
@@ -228,6 +279,7 @@ export const interactables = [
   ...pedestals.map(({ project, x, z }) => ({
     id: `project-${project.id}`, x, z, radius: 3.2, prompt: `View ${project.title}`, panel: { type: 'project', id: project.id },
   })),
+  { id: 'altar', x: RUINS.x + RUINS.altar.x, z: RUINS.z + RUINS.altar.z + 1.4, radius: 2, prompt: 'Light the altar', action: 'kindle' },
   { id: 'guestbook', x: GUESTBOOK.x - 0.6, z: GUESTBOOK.z + 1.6, radius: 3, prompt: 'Read the guestbook', panel: { type: 'guestbook' } },
   { id: 'contact', x: MAILBOX.x, z: MAILBOX.z, radius: 3.4, prompt: 'Open the mailbox', panel: { type: 'contact' } },
   ...socialStones.map(({ kind, label, href, x, z, yaw }) => ({

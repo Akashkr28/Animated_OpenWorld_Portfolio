@@ -36,13 +36,13 @@ const shape = (c, list) => { list.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](.
 const wave = (c, y, high) => { for (let x = 52; x <= 204; x += 4) c[x === 52 ? 'moveTo' : 'lineTo'](x, y + Math.sin((x - 52) * 0.0827) * high) }
 const coil = (c, x, y, turns, r) => { for (let k = 0; k <= 70; k++) { const a = (k / 70) * turns * TURN, q = 3 + (r - 3) * (k / 70); c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q) } }
 
-function carvings() {
+function carvings(signs) {
   const canvas = document.createElement('canvas'), rand = mulberry32(691)
   canvas.width = W * ACROSS; canvas.height = H * 2
   const c = canvas.getContext('2d')
   c.fillStyle = '#000'
   c.fillRect(0, 0, canvas.width, canvas.height)
-  SIGNS.forEach((draw, i) => {
+  signs.forEach((draw, i) => {
     c.save()
     c.translate((i % ACROSS) * W, Math.floor(i / ACROSS) * H)
     c.beginPath(); c.rect(0, 0, W, H); c.clip()
@@ -60,11 +60,12 @@ function carvings() {
 }
 
 // Old weathered rock for every stone in the ring. `awake` holds how brightly each one's carving glows.
-export function stoneSkin() {
-  const awake = new Float32Array(GROVE.count), uSigns = { value: carvings() }
-  const m = new THREE.MeshStandardMaterial({ color: '#958d81', roughness: 0.93 })
+// `built` is the temple's pale limestone: rain has streaked it, and `aShade` darkens its joints and flutes.
+export function stoneSkin({ signs = SIGNS, color = '#958d81', built = false, glow = ['vec3(0.3, 0.92, 0.86)', 'vec3(0.1, 0.5, 0.52)'] } = {}) {
+  const awake = new Float32Array(GROVE.count), uSigns = { value: carvings(signs) }
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93 })
   m.userData = { awake, signs: uSigns.value }
-  m.customProgramCacheKey = () => 'grove-stone'
+  m.customProgramCacheKey = () => `old-stone-${built}`
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surfaces, campfire, snowMap, { uSigns, uAwake: { value: awake }, uTime: world.uTime, uWet: world.uWet, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
     shader.vertexShader = shader.vertexShader
@@ -72,13 +73,14 @@ export function stoneSkin() {
         attribute vec3 aRest, aRestN;
         attribute vec2 aFace;
         attribute float aUp, aStone;
+        ${built ? 'attribute float aShade;\n        varying float vShade;' : ''}
         uniform float uAwake[${GROVE.count}];
         varying vec3 vRest, vRestN;
         varying vec2 vFace;
         varying float vUpon, vAwake;
         flat varying float vStone;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vRest = aRest; vRestN = aRestN; vFace = aFace; vUpon = aUp; vStone = aStone;
+        vRest = aRest; vRestN = aRestN; vFace = aFace; vUpon = aUp; vStone = aStone;${built ? ' vShade = aShade;' : ''}
         vAwake = uAwake[int(aStone)];`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -89,6 +91,7 @@ export function stoneSkin() {
         varying vec2 vFace;
         varying float vUpon, vAwake;
         flat varying float vStone;
+        ${built ? 'varying float vShade;' : ''}
         float cut = 0.0, halo = 0.0, mossy = 0.0, wetFoot = 0.0;
         ${SEASON_GLSL}
         ${CAMP_GLSL}
@@ -104,7 +107,7 @@ export function stoneSkin() {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 restN = normalize(vRestN), f3 = abs(restN);
         vec2 on = f3.z > max(f3.x, f3.y) ? vRest.yx : f3.x > f3.y ? vRest.yz : vRest.xz; // turned, so the beds lie level
-        on += floor(vStone) * 3.7;
+        on += floor(vStone) * ${built ? 'vec2(0.0, 3.7)' : '3.7'};
         vec3 grain = texture(uSurfColor, vec3(on / 1.15, 2.0)).rgb / 0.4, data = texture(uSurfDetail, vec3(on / 1.15, 2.0)).rgb;
         float open_ = texture(uSurfDetail, vec3(on / 1.15, ${AO_LAYER}.0)).b, side = restN.z > 0.0 ? 1.0 : -1.0, flat_ = smoothstep(0.5, 0.78, f3.z), px_ = length(fwidth(on));
         float level = clamp(log2(max(px_ / 0.0026, 1.0)), 0.0, 6.0);
@@ -119,12 +122,18 @@ export function stoneSkin() {
         float crack = (1.0 - smoothstep(0.006, 0.026 + px_ * 1.6, crackAt(on * vec2(0.75, 1.5) + bend, 997.0))) * smoothstep(0.36, 0.5, broad * 0.5 + blotch * 0.5);
         crack = max(crack, (1.0 - smoothstep(0.004, 0.03 + px_ * 3.5, crackAt(on * vec2(3.1, 4.3) + bend * 1.8, 997.0))) * smoothstep(0.46, 0.6, blotch) * 0.5 * (1.0 - smoothstep(0.006, 0.02, px_)));
 
-        diffuseColor.rgb *= mix(vec3(1.0), grain, 0.9) * mix(0.55, 1.0, open_) * (0.72 + broad * 0.34 + blotch * 0.26);
+        diffuseColor.rgb *= mix(vec3(1.0), grain, ${built ? '0.55' : '0.9'}) * mix(0.55, 1.0, open_) * (0.72 + broad * 0.34 + blotch * 0.26);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 0.97, 0.84), smoothstep(0.42, 0.6, broad));
         diffuseColor.rgb *= (1.0 - cut * 0.6) * (1.0 - crack * 0.72);
 
+        ${built ? `diffuseColor.rgb *= vShade;` : ''}
         // Crusts of lichen: pale rosettes with darker middles, and here and there a spot of rust orange.
         vec3 outN = seasonWorldNormal(normalize(vNormal));
+        ${built ? `// Rain runs down the same way for centuries and leaves long black streaks, with rusty ones among them.
+        float streak = texture2D(uSnowMap, vec2(on.y * 0.31 + 0.13, on.x * 0.035)).b * 0.55 + texture2D(uSnowMap, vec2(on.y * 1.7, on.x * 0.085 + 0.4)).b * 0.45;
+        float upright = 1.0 - smoothstep(0.35, 0.75, abs(outN.y));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.385, 0.36), smoothstep(0.45, 0.62, streak + (broad - 0.45) * 0.45) * (0.15 + 0.85 * upright) * 0.78);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 0.83, 0.58), smoothstep(0.5, 0.68, texture2D(uSnowMap, vec2(on.y * 0.62 + 0.7, on.x * 0.07)).b + (blotch - 0.45) * 0.4) * upright * 0.5);` : ''}
         vec2 spot = on * 4.6 + (vec2(fine, blotch) - 0.45) * 0.55, id = floor(spot);
         float crust = 0.0, orange = 0.0;
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -134,11 +143,11 @@ export function stoneSkin() {
           if (disc > crust) { crust = disc; orange = step(0.8, fract(h.x * 17.3)); }
         }
         crust *= smoothstep(0.1, 0.7, vUpon) * (1.0 - cut * 0.7);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.4, 0.43, 0.33), vec3(0.47, 0.25, 0.05), orange) * (0.65 + fine * 0.75), crust * 0.78);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.4, 0.43, 0.33), vec3(0.47, 0.25, 0.05), orange) * (0.65 + fine * 0.75), crust * ${built ? '0.5' : '0.78'});
 
         // Moss keeps to the side away from the sun, which is north and a little west, and creeps up from the soil.
         float shaded = smoothstep(-0.05, 0.85, dot(outN, normalize(vec3(-0.4, 0.3, -0.87)))), low = 1.0 - smoothstep(0.0, 0.85, vUpon);
-        mossy = smoothstep(0.5, 0.72, shaded * (0.5 + 0.18 * (1.0 - smoothstep(0.6, 2.2, vUpon))) + low * 0.34 + max(outN.y, 0.0) * 0.12 + (blotch - 0.45) * 0.75 + (fine - 0.45) * 0.45 + crack * 0.12 + cut * 0.06 + 0.1);
+        mossy = smoothstep(0.5, 0.72, shaded * (0.5 + 0.18 * (1.0 - smoothstep(0.6, 2.2, vUpon))) + low * 0.34 + max(outN.y, 0.0) * 0.12 + (blotch - 0.45) * 0.75 + (fine - 0.45) * 0.45 + crack * 0.12 + cut * 0.06 + ${built ? '0.045' : '0.1'});
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.085, 0.02), vec3(0.17, 0.225, 0.055), fine) * (1.0 + uSpring * 0.35), mossy * 0.88);
 
         // The foot stays dark with damp drawn up from the ground, ragged at the top.
@@ -155,7 +164,7 @@ export function stoneSkin() {
         outgoingLight += diffuseColor.rgb * campLight(seasonWorldPos(-vViewPosition), seasonWorldNormal(normal));
         // Light wells up out of the grooves, brightest at the bottom, and soaks a little into the rock beside them.
         float breath = vAwake * (0.86 + 0.14 * sin(uTime * 0.9 + vStone * 2.4));
-        outgoingLight += (vec3(0.3, 0.92, 0.86) * smoothstep(0.3, 0.95, cut) * 0.85 + vec3(0.1, 0.5, 0.52) * halo * 0.55) * breath;
+        outgoingLight += (${glow[0]} * smoothstep(0.3, 0.95, cut) * 0.85 + ${glow[1]} * halo * 0.55) * breath;
         #include <opaque_fragment>`)
   }
   return m
