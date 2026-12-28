@@ -71,7 +71,7 @@ rockMaterial.onBeforeCompile = (shader) => {
       normal = normalize(normal + vec3((stoneData.rg - 0.5) * 1.5, 0.0));
       vec3 rockUp = seasonWorldNormal(normal);
       // Snow lodges on every ledge and leaves the faces bare.
-      float ledge = uSnow * smoothstep(0.42, 0.68, rockUp.y + (stoneData.b - 0.5) * 0.35);
+      float ledge = snowAt(seasonWorldPos(-vViewPosition).y) * smoothstep(0.5, 0.62, rockUp.y + (stoneData.b - 0.5) * 0.5);
       // Boulders in the sea are black with wet as high as it splashes, and weedy at the waterline.
       float seaY = seasonWorldPos(-vViewPosition).y - vLevel + (stoneData.b - 0.5) * 0.25, splashed = vSea * (1.0 - smoothstep(0.12, 0.42, seaY));
       ledge *= 1.0 - splashed;

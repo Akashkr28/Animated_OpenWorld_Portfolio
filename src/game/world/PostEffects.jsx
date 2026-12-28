@@ -7,6 +7,7 @@ import { env } from './environment'
 import { AO_GLSL, Occlusion } from './occlusion'
 import { heightAt } from './heightfield'
 import { player } from '../player/playerState'
+import { summit } from './summit'
 import { world } from './uniforms'
 
 // Colour moods through the day: shadow tint, highlight tint, saturation, contrast and exposure.
@@ -205,7 +206,7 @@ class MistEffect extends Effect {
     const [t0, d0] = MIST_BY_TIME[Math.max(0, i - 1)], [t1, d1] = MIST_BY_TIME[Math.max(0, i)]
     const k = t1 > t0 ? (time - t0) / (t1 - t0) : 0
     u.get('uDensity').value = (d0 + (d1 - d0) * k) * (1 - env.rain * 0.6) * (1 + env.seasonMix.autumn * 2.6) * (player.indoors ? 0 : 1) // autumn's lies thick and low, and storms already bring their own fog
-    u.get('uHaze').value = env.seasonMix.winter * 0.017 * (player.indoors ? 0 : 1)
+    u.get('uHaze').value = env.seasonMix.winter * 0.017 * (player.indoors ? 0 : 1) * (1 - summit.here * 0.8)
     u.get('uSeaMist').value = player.indoors ? 0 : 0.97
     u.get('uSeaMistColor').value.copy(world.uHorizon.value).lerp(MIST_NIGHT, env.night * 0.55)
     u.get('uHazeColor').value.lerpColors(HAZE_DAY, HAZE_NIGHT, env.night).lerp(world.uHorizon.value, 0.35)

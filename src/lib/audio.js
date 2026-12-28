@@ -94,6 +94,7 @@ function start() {
     bed[name] = { gain: g, filter: f }
   }
   layer('wind', 'bandpass', 420, 1.1)
+  layer('howl', 'bandpass', 560, 7) // wind singing round the summit
 
   const rainGain = ctx.createGain()
   rainGain.gain.value = 0
@@ -160,7 +161,7 @@ function start() {
   bed.night = { gain: night }
 }
 
-const LEVELS = { wind: 0.16, rain: 1.25, water: 0.11, night: 0.008, hover: 0.7 }
+const LEVELS = { wind: 0.16, howl: 0.85, rain: 1.25, water: 0.11, night: 0.008, hover: 0.7 }
 
 // Called every frame, so it only touches the layers that are passed in.
 export function setAmbience(levels) {
@@ -169,7 +170,8 @@ export function setAmbience(levels) {
     bed[name].gain.gain.setTargetAtTime(levels[name] * LEVELS[name], ctx.currentTime, 0.4)
     if (name === 'hover') bed.hover.rate.setTargetAtTime(0.9 + (levels.hover - 0.5) * 3.2, ctx.currentTime, 0.4)
     if (name === 'rain' && levels.rain > 0.02) loadRain()
-    if (name === 'wind') bed.wind.filter.frequency.setTargetAtTime(300 + levels.wind * 560, ctx.currentTime, 0.5)
+    if (name === 'howl') bed.howl.filter.frequency.setTargetAtTime(430 + levels.howl * 420, ctx.currentTime, 0.7)
+    if (name === 'wind') bed.wind.filter.frequency.setTargetAtTime(300 + Math.min(levels.wind, 2.2) * 560, ctx.currentTime, 0.5)
   }
 }
 

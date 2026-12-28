@@ -127,8 +127,14 @@ export const GROUND_GLSL = /* glsl */ `
 
   float dry_(float y) { return smoothstep(0.75, 0.95, y); }
 
+  float stonyAt(vec3 at, vec3 n, float road) {
+    if (at.y < 2.5) return 0.0;
+    float steep = sqrt(max(1.0 - n.y * n.y, 0.0)) / max(n.y, 0.05), n1 = gNoise(at.xz * 0.31 + 20.0), n2 = gNoise(at.xz * 0.93 + 50.0), n3 = gNoise(at.xz * 3.1);
+    return max(smoothstep(0.7, 0.86, steep + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.12), smoothstep(14.5, 17.0, at.y + (n1 - 0.5) * 7.0 + (n2 - 0.5) * 3.0 + (n3 - 0.5) * 1.4)) * (1.0 - smoothstep(mix(-0.7, 0.0, smoothstep(13.0, 18.0, at.y)), mix(0.2, 0.5, smoothstep(13.0, 18.0, at.y)), road + (n2 - 0.5) * 0.75 + (n3 - 0.5) * 0.45));
+  }
+
   // What the ground is here. \`n\` is the smooth slope, \`lean\` comes back as the surface's own tilt.
-  vec3 freshGround(vec3 at, vec3 n, vec3 painted, out vec3 lean, out float rough) {
+  vec3 freshGround(vec3 at, vec3 n, out vec3 lean, out float rough) {
     float n0 = gNoise(at.xz * 0.085), n1 = gNoise(at.xz * 0.31 + 20.0), n2 = gNoise(at.xz * 0.93 + 50.0), n3 = gNoise(at.xz * 3.1), broad = n0 * 0.6 + n1 * 0.4;
     float steep = sqrt(max(1.0 - n.y * n.y, 0.0)) / max(n.y, 0.05);
     vec2 path = texture2D(uPaths, at.xz / ${f(SPAN)} + 0.5).rg;
@@ -158,7 +164,7 @@ export const GROUND_GLSL = /* glsl */ `
     float leafy = smoothstep(0.5, 0.64, gNoise(at.xz * 0.12 + 71.0) * 0.65 + n1 * 0.35);
     // Between the wheel tracks nobody treads, and grass creeps back.
     float crown = (1.0 - smoothstep(0.1, 0.36, path.y + (n3 - 0.5) * 0.3)) * smoothstep(0.42, 0.62, n1 * 0.5 + n2 * 0.5) * 0.8;
-    road *= 1.0 - crown;
+    road *= 1.0 - crown * (1.0 - smoothstep(13.0, 18.0, at.y)); // but not up on the bare mountain
     float tide = 1.0 - smoothstep(0.02, 0.13, abs(at.y - 0.27 + (n0 - 0.5) * 0.14 + (n2 - 0.5) * 0.1));
     float shells = beach * max(tide * smoothstep(0.26, 0.5, n1 * 0.5 + n2 * 0.5), smoothstep(0.58, 0.72, n2 * 0.6 + n1 * 0.4) * 0.8);
 
@@ -213,15 +219,8 @@ export const GROUND_GLSL = /* glsl */ `
     tilt /= total;
     rough /= total;
 
-    // High and steep ground is bare stone, and the summit keeps its snow. Those tones are the old ones.
-    float stony = at.y > 2.5 ? max(smoothstep(0.62, 0.95, steep + (n2 - 0.5) * 0.3), smoothstep(12.0, 20.0, at.y + (n1 - 0.5) * 5.0)) * (1.0 - road) : 0.0;
-    if (stony > 0.01) {
-      vec3 grain = texture(uSurfColor, vec3(at.xz / 2.6, 2.0)).rgb * texture(uSurfColor, vec3(at.zx / 7.3, 2.0)).rgb / 0.16, relief = texture(uSurfDetail, vec3(at.xz / 2.6, 2.0)).rgb;
-      float cold = smoothstep(25.0, 30.0, at.y + (n2 - 0.5) * 3.0) * (1.0 - smoothstep(1.2, 1.9, steep));
-      vec3 stone = mix(vec3(0.285, 0.262, 0.23) * grain * mix(0.8, 1.2, n1), painted, cold);
-      sum = mix(sum, stone, stony);
-      tilt = mix(tilt, vec3(relief.r - 0.502, 0.0, 0.502 - relief.g) * 1.3 * (1.0 - cold), stony);
-    }
+    // High and steep ground is bare rock, which Terrain.jsx lays over this.
+    float stony = stonyAt(at, n, path.x);
 
     // Rain soaks in and darkens everything, bare earth most of all.
     float soak = uWet * (1.0 - uSnow), hard = clamp(road + bare * dry * 0.8, 0.0, 1.0);

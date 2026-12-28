@@ -54,7 +54,7 @@ Don't create a new material or download a texture when one of these fits.
 | Clear crystal | `crystalMaterial` in `grove/crystal.js`. It traces light through its own planes, so change the shape there |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal), `zones/ruins/` (temple) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal), `zones/ruins/` (temple), `zones/summit/` (cairn and mountain top) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -104,6 +104,12 @@ Good to know:
 - The temple is laid out in `RUINS` in `world/layout.js`, which its stones, grass, soil and snow all read. The island is raised under it
   (`heightfield.js`), so what grows or settles between the slabs needs nothing special. Its floor is 7 cm above that ground.
 - The altar's fire and the grove's crystal share one light, `uGrove`. Each sets it only within `GLOW_REACH`, so a third needs to be 70 m from both.
+- The mountain and every steep bank are rock from `Terrain.jsx`, laid from three sides so it can't stretch. Snow on it has a height of its own
+  (`CRAG`), so change what `held` adds up to and never fade one into the other.
+- Snow lies on the mountain top all year. In shaders use `snowAt(y)` in place of `uSnow` for anything that could stand up there, and
+  `lastingSnow` in code. `loftyDepth` in `snowCover.js` is where the wind has stripped it, and has a twin in `fullCover`.
+- Gusts up there come from `world/summit.js`: the flag, the sound and the blowing snow all follow `summit.gust`.
+- A path marked `late` in `PATHS` doesn't move trees or boulders. An ordinary new path reshuffles the whole island's.
 - Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
 - Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.

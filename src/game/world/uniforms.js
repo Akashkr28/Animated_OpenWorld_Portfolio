@@ -27,9 +27,15 @@ export const world = {
   uSnow: { value: 0 },
 }
 
+// Snow lies on the mountain top all year. How much, for a height above the sea.
+export const LASTING = [30, 36.5]
+export const lastingSnow = (y) => { const t = Math.min(1, Math.max(0, (y - LASTING[0]) / (LASTING[1] - LASTING[0]))); return t * t * (3 - 2 * t) }
+export const LASTING_GLSL = `smoothstep(${LASTING[0].toFixed(1)}, ${LASTING[1].toFixed(1)}, y)`
+
 // Seasonal colouring shared by the ground, plants and rocks. Fragment shaders only.
 export const SEASON_GLSL = /* glsl */ `
   uniform float uSpring, uAutumn, uSnow;
+  float snowAt(float y) { return max(uSnow, ${LASTING_GLSL}); }
   vec3 seasonWorldNormal(vec3 viewNormal) { return normalize((vec4(viewNormal, 0.0) * viewMatrix).xyz); }
   vec3 seasonWorldPos(vec3 viewPos) { return cameraPosition + (vec4(viewPos, 0.0) * viewMatrix).xyz; }
   float seasonHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

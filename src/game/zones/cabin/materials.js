@@ -201,14 +201,14 @@ const BLANKET = {
   head: /* glsl */ `
     uniform float uSnow;
     uniform vec3 uMoonDir;
-    varying float vThick;
+    varying float vThick, vHere;
     varying vec2 vUvs;
     float snowPit, snowGlint, snowThin;
     ${SNOW_GLSL}`,
   color: /* glsl */ `
     vec3 crumb = texture2D(uSnowMap, vUvs / 0.55).rgb;
     // The rim breaks into crumbs instead of ending in one clean curve.
-    if (vThick < (0.012 + crumb.b * 0.06) * uSnow) discard;`,
+    if (vThick < (0.012 + crumb.b * 0.06) * vHere) discard;`,
   normal: /* glsl */ `
     vec3 eyeW = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
     float pixel = length(fwidth(vAt)), near = 1.0 - smoothstep(0.006, 0.05, pixel);
@@ -283,10 +283,10 @@ function lampLit(material, { snow = false, char = false, floats = false, brick =
         uniform vec3 uHouse;
         uniform float uSnow;
         ${COVER_GLSL}
-        ${snow ? 'attribute vec3 aDrop;\nattribute float aThick;\nvarying float vThick;\nattribute vec2 aUv;\nvarying vec2 vUvs;' : `attribute float aRim;\nvarying float vRim;\n${SURFACE.vertex}`}
+        ${snow ? 'attribute vec3 aDrop;\nattribute float aThick;\nvarying float vThick, vHere;\nattribute vec2 aUv;\nvarying vec2 vUvs;' : `attribute float aRim;\nvarying float vRim;\n${SURFACE.vertex}`}
         ${laid ? 'attribute vec2 aBrick;\nvarying vec2 vBrick;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        ${snow ? 'transformed -= aDrop * (1.0 - uSnow);\nvThick = aThick * uSnow;\nvUvs = aUv;' : 'vRim = aRim;\nvUvs = aUv;\nvInfo = aInfo;'}
+        ${snow ? 'vec4 lies = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nlies = instanceMatrix * lies;\n#endif\nlies = modelMatrix * lies;\nvHere = max(uSnow, lastingAt(lies.y));\ntransformed -= aDrop * (1.0 - vHere);\nvThick = aThick * vHere;\nvUvs = aUv;' : 'vRim = aRim;\nvUvs = aUv;\nvInfo = aInfo;'}
         ${laid ? 'vBrick = aBrick;' : ''}
         vec4 cabinAt = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING

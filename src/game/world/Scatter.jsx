@@ -104,6 +104,7 @@ const clear = (x, z, gap) => distToPath(x, z) > gap && distToZone(x, z) > 1.5 &&
 
 // Nothing stands between the end of the long bridge and the lantern tower. A boulder there is rolled
 // round to the far side.
+const summit = landmark('summit')
 const tower = landmark('isle'), bridgeEnd = WALKWAYS.find((w) => w.id === 'isle').b
 const onIslet = (x, z) => Math.hypot(x - ISLET.x, z - ISLET.z) < ISLET.radius + 4
 function betweenBridgeAndTower(x, z) {
@@ -160,7 +161,7 @@ export default function Scatter({ dense }) {
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
     // Palms belong to the little island and nowhere else, and it has no pines.
     const palms = scatter({ seed: 31, tries: 60000, spacing: 4.6, accept: (x, z, h) => onIslet(x, z) && h > 0.35 && clear(x, z, 1.6) && !betweenBridgeAndTower(x, z) })
-    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower)
+    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower).filter((r) => Math.hypot(r.x - summit.x, r.z - summit.z) > 7)
     const tufts = scatter({
       seed: 59, tries: dense ? 16000 : 7000, spacing: 1.5,
       accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && slopeAt(x, z) < 0.7 && !nearSocial(x, z, 0.5) && openGround(x, z) > 0.3,

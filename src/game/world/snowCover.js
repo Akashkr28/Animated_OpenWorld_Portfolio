@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { heights, mulberry32, SEG, slopeAt, SPAN, WALKWAYS } from './heightfield'
-import { CAMP, fromMill, GROVE, groveStones, HOUSE, MILL, PATHS, PORCH, RIVER, RUINS, SOCIAL, ZONES } from './layout'
+import { CAMP, fromMill, GROVE, groveStones, HOUSE, landmark, MILL, PATHS, PORCH, RIVER, RUINS, SOCIAL, ZONES } from './layout'
 import { env } from './environment'
+import { LASTING_GLSL, lastingSnow } from './uniforms'
 import { isTouchDevice } from '../../lib/device'
 
 // How deep the snow lies, everywhere on the island. Shaders draw it and the robot rides on it, so
@@ -76,6 +77,13 @@ const map = (() => {
     const t = k / STEPS, a = s.a + (s.i === GROVE.fallen ? 0.45 : 1.25), from = s.i === GROVE.fallen ? -1.1 : 0, to = s.i === GROVE.fallen ? 1.1 : 1.3
     c.strokeStyle = `rgb(${255 * (1 - t * 0.86)},0,0)`
     line([from, to].map((d) => ({ x: s.x + Math.cos(a) * d, z: s.z + Math.sin(a) * d })), 1.75 - t * 1.0)
+  }
+  // Everyone who gets to the top walks round the cairn.
+  const top = landmark('summit')
+  for (let k = 1; k <= STEPS; k++) {
+    const t = k / STEPS
+    c.strokeStyle = `rgb(${255 * (1 - t * 0.5)},${255 * t * 0.36},0)`
+    line(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = 2.5 + Math.sin(a * 3 + 1) * 0.35; return { x: top.x + Math.cos(a) * r, z: top.z + Math.sin(a) * r } }), 1.15 - t * 0.55)
   }
   // The temple stands in the wind off the sea, so its floor only holds a thin, patchy cover.
   for (let k = 1; k <= STEPS; k++) {
@@ -161,8 +169,19 @@ export const LAND_GLSL = /* glsl */ `
     return d + (c - d) * (1.0 - t.x) + (b - d) * (1.0 - t.y);
   }
 `
-export const COVER_GLSL = /* glsl */ `
+// High up the wind strips the snow off some places and heaps it in others, so rock shows between the drifts.
+const LOFTY = [23, 32]
+export const LOFTY_GLSL = /* glsl */ `
   uniform sampler2D uDrift;
+  float loftyDepth(vec2 p) {
+    float broad = texture2D(uDrift, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 19.0).r, fine = texture2D(uDrift, p.yx / 7.3).r;
+    float heap = smoothstep(0.28, 0.72, broad * 0.62 + fine * 0.42);
+    return heap * heap * 0.62 - 0.03;
+  }
+`
+export const COVER_GLSL = /* glsl */ `
+  ${LOFTY_GLSL}
+  float lastingAt(float y) { return ${LASTING_GLSL}; }
   ${YARD_GLSL}
   ${LAND_GLSL}
   float coverAt(vec2 p, float land) {
@@ -173,6 +192,8 @@ export const COVER_GLSL = /* glsl */ `
     // Thrown-up snow along the edge of anything that's been cleared.
     float edge = (room - 0.62) / 0.24;
     depth += exp(-edge * edge) * (0.06 + fine * 0.2) * smoothstep(0.0, 0.2, room);
+    float lofty = smoothstep(${f(LOFTY[0])}, ${f(LOFTY[1])}, land);
+    if (lofty > 0.0) depth = mix(depth, room * loftyDepth(p), lofty);
     // It thins against the cabin's walls, where the banked drifts take over, and stops at the porch.
     vec2 h = abs(p - vec2(${f(HOUSE.x)}, ${f(HOUSE.z)})) - vec2(${f(HOUSE.halfW)}, ${f(HOUSE.halfD)});
     vec2 s = abs(p - vec2(${f(HOUSE.x + HOUSE.halfW + 1.27)}, ${f(HOUSE.z)})) - vec2(1.27, ${f(PORCH.half)});
@@ -195,11 +216,16 @@ export function fullCover(x, z, land) {
   const broad = read(drift, TILE, 1, (x * 0.8 - z * 0.6) / BROAD, (x * 0.6 + z * 0.8) / BROAD, true)
   const fine = read(drift, TILE, 1, z / FINE, x / FINE, true)
   const edge = (room - 0.62) / 0.24
-  const depth = room * (0.05 + broad * broad * 0.92 + fine * 0.14) + Math.exp(-edge * edge) * (0.06 + fine * 0.2) * smooth(room, 0, 0.2)
+  const low = room * (0.05 + broad * broad * 0.92 + fine * 0.14) + Math.exp(-edge * edge) * (0.06 + fine * 0.2) * smooth(room, 0, 0.2)
+  const heap = smooth(read(drift, TILE, 1, (x * 0.8 - z * 0.6) / 19, (x * 0.6 + z * 0.8) / 19, true) * 0.62 + read(drift, TILE, 1, z / 7.3, x / 7.3, true) * 0.42, 0.28, 0.72), lofty = smooth(land, ...LOFTY)
+  const depth = low + (room * (heap * heap * 0.62 - 0.03) - low) * lofty
   const h = Math.max(Math.abs(x - HOUSE.x) - HOUSE.halfW, Math.abs(z - HOUSE.z) - HOUSE.halfD)
   const s = Math.max(Math.abs(x - HOUSE.x - HOUSE.halfW - 1.27) - 1.27, Math.abs(z - HOUSE.z) - PORCH.half)
   return depth * smooth(h, 0, 1.7) * smooth(s, 0, 0.7) * smooth(land, 0.45, 1.25)
 }
 // The same limit is in SnowGround.jsx: snow slides off anything steeper.
 export const STEEP = [0.7, 1.05]
-export const coverDepth = (x, z, land) => (env.seasonMix.winter > 0.01 ? fullCover(x, z, land) * env.seasonMix.winter * (1 - smooth(slopeAt(x, z), ...STEEP)) : 0)
+export function coverDepth(x, z, land) {
+  const amount = Math.max(env.seasonMix.winter, lastingSnow(land))
+  return amount > 0.01 ? Math.max(0, fullCover(x, z, land)) * amount * (1 - smooth(slopeAt(x, z), ...STEEP)) : 0
+}

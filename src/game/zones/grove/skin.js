@@ -60,12 +60,12 @@ function carvings(signs) {
 }
 
 // Old weathered rock for every stone in the ring. `awake` holds how brightly each one's carving glows.
-// `built` is the temple's pale limestone: rain has streaked it, and `aShade` darkens its joints and flutes.
-export function stoneSkin({ signs = SIGNS, color = '#958d81', built = false, glow = ['vec3(0.3, 0.92, 0.86)', 'vec3(0.1, 0.5, 0.52)'] } = {}) {
+// `built` is the temple's pale limestone: rain has streaked it, and `aShade` darkens its joints and flutes. `moss` goes below 0 for places too cold for it.
+export function stoneSkin({ signs = SIGNS, color = '#958d81', built = false, moss = built ? 0.045 : 0.1, glow = ['vec3(0.3, 0.92, 0.86)', 'vec3(0.1, 0.5, 0.52)'] } = {}) {
   const awake = new Float32Array(GROVE.count), uSigns = { value: carvings(signs) }
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93 })
   m.userData = { awake, signs: uSigns.value }
-  m.customProgramCacheKey = () => `old-stone-${built}`
+  m.customProgramCacheKey = () => `old-stone-${built}-${moss}`
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surfaces, campfire, snowMap, { uSigns, uAwake: { value: awake }, uTime: world.uTime, uWet: world.uWet, uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
     shader.vertexShader = shader.vertexShader
@@ -147,7 +147,7 @@ export function stoneSkin({ signs = SIGNS, color = '#958d81', built = false, glo
 
         // Moss keeps to the side away from the sun, which is north and a little west, and creeps up from the soil.
         float shaded = smoothstep(-0.05, 0.85, dot(outN, normalize(vec3(-0.4, 0.3, -0.87)))), low = 1.0 - smoothstep(0.0, 0.85, vUpon);
-        mossy = smoothstep(0.5, 0.72, shaded * (0.5 + 0.18 * (1.0 - smoothstep(0.6, 2.2, vUpon))) + low * 0.34 + max(outN.y, 0.0) * 0.12 + (blotch - 0.45) * 0.75 + (fine - 0.45) * 0.45 + crack * 0.12 + cut * 0.06 + ${built ? '0.045' : '0.1'});
+        mossy = smoothstep(0.5, 0.72, shaded * (0.5 + 0.18 * (1.0 - smoothstep(0.6, 2.2, vUpon))) + low * 0.34 + max(outN.y, 0.0) * 0.12 + (blotch - 0.45) * 0.75 + (fine - 0.45) * 0.45 + crack * 0.12 + cut * 0.06 + (${moss.toFixed(3)}));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.085, 0.02), vec3(0.17, 0.225, 0.055), fine) * (1.0 + uSpring * 0.35), mossy * 0.88);
 
         // The foot stays dark with damp drawn up from the ground, ragged at the top.
@@ -158,7 +158,7 @@ export function stoneSkin({ signs = SIGNS, color = '#958d81', built = false, glo
         normal = lean(normal, on, (data.rg - 0.502) * 2.1 * (1.0 - mossy * 0.4));
         normal = lean(normal, vFace * vec2(1.0, 1.0), slope * 1.5);
         vec3 stoneUp = seasonWorldNormal(normal);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.82, 0.91), uSnow * smoothstep(0.42, 0.74, stoneUp.y + (fine - 0.45) * 0.5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.82, 0.91), snowAt(seasonWorldPos(-vViewPosition).y) * smoothstep(0.42, 0.74, stoneUp.y + (fine - 0.45) * 0.5));
         roughnessFactor = mix(mix(0.92, 0.98, mossy), 0.45, max(wetFoot * 0.7, uWet * 0.7) * (1.0 - uSnow));`)
       .replace('#include <opaque_fragment>', `
         outgoingLight += diffuseColor.rgb * campLight(seasonWorldPos(-vViewPosition), seasonWorldNormal(normal));

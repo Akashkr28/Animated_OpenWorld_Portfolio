@@ -44,7 +44,7 @@ function bucketed(points, size) {
   }
 }
 
-const nearestPath = bucketed(PATHS.flatMap((p) => p.points), 12)
+const nearestPath = bucketed(PATHS.filter((p) => !p.late).flatMap((p) => p.points), 12)
 const nearestRiver = bucketed(RIVER, 20)
 const zoneList = [
   ...Object.values(ZONES).filter((z) => z.radius > 0),
@@ -231,7 +231,8 @@ export const TRAIL_LAMPS = LANTERNS.flatMap(([x, z]) => {
 // Things already standing on the island that nothing else may grow through, as [x, z, radius].
 const STANDING = [
   ...TRAIL_LAMPS.map((l) => [l.x, l.z, 0.2]),
-  ...[['summit', 3], ['windmill', 6], ['isle', 3], ['cove', 6]].map(([id, r]) => [landmark(id).x, landmark(id).z, r]),
+  [106, -86, 3], // where the summit's cairn used to stand. Moving this would move every boulder on the island
+  ...[['windmill', 6], ['isle', 3], ['cove', 6]].map(([id, r]) => [landmark(id).x, landmark(id).z, r]),
 ]
 // How much open ground there is round a point before it meets a bridge, a pier, a lamp or a landmark.
 export function openGround(x, z) {

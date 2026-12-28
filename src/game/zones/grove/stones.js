@@ -78,7 +78,7 @@ function hew(kind, tall, seed, { sunk = SUNK, mark = tall * 0.62, brokenFoot = f
 }
 
 // The highest point of some triangles over any (x, z), found through a grid of which triangle lies where.
-function heightOf(p, triangles, box) {
+export function heightOf(p, triangles, box) {
   const N = 28, cells = Array.from({ length: N * N }, () => []), w = box.max.x - box.min.x || 1, d = box.max.z - box.min.z || 1
   const cell = (v, low, size) => Math.min(N - 1, Math.max(0, Math.floor(((v - low) / size) * N)))
   for (let i = 0; i < triangles.length; i += 3) {

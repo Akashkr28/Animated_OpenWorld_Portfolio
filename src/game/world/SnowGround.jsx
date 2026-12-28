@@ -9,7 +9,7 @@ import { COVER_GLSL, coverUniforms, STEEP, YARD_GLSL } from './snowCover'
 import { SNOW_GLSL } from './textures'
 import { TRODDEN_GLSL } from './trodden'
 import { groundUniforms } from './ground'
-import { world } from './uniforms'
+import { LASTING_GLSL, world } from './uniforms'
 
 // Two sheets of snow that travel with the visitor: a fine one close by, and a coarse one around it
 // that melts into the plain snowy ground further out. They slide in whole cells, so the surface
@@ -38,7 +38,7 @@ function sheet({ size, cell }, inner) {
         ${COVER_GLSL}
         float coverHere(vec2 p, float land) {
           ${hole ? `float out_ = 1.0 - smoothstep(${fade} * 0.72, ${fade} * 0.97, length(p - uAt));` : 'const float out_ = 1.0;'}
-          return coverAt(p, land) * uSnow * out_;
+          return max(coverAt(p, land), 0.0) * max(uSnow, lastingAt(land)) * out_;
         }`)
       .replace('#include <beginnormal_vertex>', `
         vec2 here = position.xz + uAt;
@@ -48,6 +48,8 @@ function sheet({ size, cell }, inner) {
         // Too steep to hold snow. Measured over a couple of metres, like the ground's own triangles.
         vec2 fall = vec2(landAt(here + vec2(1.5, 0.0)) - landAt(here - vec2(1.5, 0.0)), landAt(here + vec2(0.0, 1.5)) - landAt(here - vec2(0.0, 1.5))) / 3.0;
         float holds = 1.0 - smoothstep(${STEEP[0].toFixed(2)}, ${STEEP[1].toFixed(2)}, length(fall));
+        // The mountain's edges are sharper than that, and none may hang on a rock face.
+        if (land0 > 22.0) holds *= 1.0 - smoothstep(0.72, 0.95, length(vec2(landX - land0, landZ - land0)) / step_);
         vDeep = coverHere(here, land0) * holds;
         float top0 = land0 + vDeep;
         vec3 objectNormal = normalize(vec3(top0 - landX - coverHere(hx, landX) * holds, step_, top0 - landZ - coverHere(hz, landZ) * holds));`)
@@ -72,10 +74,14 @@ function sheet({ size, cell }, inner) {
         ${SNOW_GLSL}
         ${YARD_GLSL}
         ${TRODDEN_GLSL}
-        float trod = 0.0;`)
+        float trod = 0.0;
+        float lastingAt(float y) { return ${LASTING_GLSL}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Edges crumble away instead of ending in a line.
-        if (vDeep < 0.02 + texture2D(uSnowMap, vOn.xz / 0.7).b * 0.05) discard;`)
+        float torn = texture2D(uSnowMap, vOn.xz / 0.7).b * 0.05;
+        // Over the mountain's rock they're torn finer, with grit showing through the last of the snow.
+        if (vOn.y > 23.0) torn += (texture2D(uSnowMap, vOn.zx / 0.23).b - 0.45) * 0.05 + (texture2D(uSnowMap, vOn.xz / 2.6).b - 0.45) * 0.09;
+        if (vDeep < 0.02 + max(torn, 0.0)) discard;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 upW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
         float pixel = length(fwidth(vOn)), near = 1.0 - smoothstep(0.006, 0.05, pixel), pit;
@@ -83,15 +89,15 @@ function sheet({ size, cell }, inner) {
         // Wind ripples: close, wavering ridges, sharper on the sheltered side, in patches on open snow.
         vec2 wander = texture2D(uSnowMap, vOn.xz / 9.0).rg - 0.5;
         float along = dot(vOn.xz, vec2(0.83, 0.55)) + dot(wander, vec2(1.6, 1.1)) * 0.55 + sin(dot(vOn.xz, vec2(-0.55, 0.83)) * 0.9) * 0.22;
-        float wave = along * 15.0, patchy = smoothstep(0.34, 0.6, texture2D(uSnowMap, vOn.zx / 23.0).b) * smoothstep(0.12, 0.3, vDeep);
+        float wave = along * 15.0, patchy = smoothstep(0.34, 0.6, texture2D(uSnowMap, vOn.zx / 23.0).b) * max(smoothstep(0.12, 0.3, vDeep), smoothstep(27.0, 33.0, vOn.y) * smoothstep(0.04, 0.12, vDeep));
         // A sine leaning downwind: a long gentle rise, then a quicker fall.
         float slope = cos(wave + 0.55 * sin(wave));
-        lean_ = lean_ * 0.85 + vec2(0.83, 0.55) * slope * 0.2 * patchy * (1.0 - smoothstep(0.025, 0.09, pixel));
+        lean_ = lean_ * 0.85 + vec2(0.83, 0.55) * slope * (0.2 + 0.12 * smoothstep(27.0, 33.0, vOn.y)) * patchy * (1.0 - smoothstep(0.025, 0.09, pixel));
         // Paths are trodden. The same surface is on the ground below, for wherever this sheet runs thin.
         vec3 trodColour;
         vec2 trodLean;
         float trodRough;
-        trod = trodden(vOn.xz, pixel, trodColour, trodLean, trodRough) * uSnow;
+        trod = trodden(vOn.xz, pixel, trodColour, trodLean, trodRough) * max(uSnow, lastingAt(vOn.y));
         lean_ = mix(lean_, trodLean, trod);
         roughnessFactor = mix(roughnessFactor, trodRough, trod);
         upW = normalize(upW + vec3(lean_.x, 0.0, lean_.y));
@@ -128,7 +134,7 @@ export default function SnowGround({ detail }) {
   useEffect(() => () => sheets.forEach((s) => { s.geometry.dispose(); s.material.dispose() }), [sheets])
 
   useFrame(() => {
-    group.current.visible = env.seasonMix.winter > 0.02 && !player.indoors
+    group.current.visible = (env.seasonMix.winter > 0.02 || player.position.y > 17) && !player.indoors
     for (const { uAt, cell } of sheets) uAt.value.set(Math.round(player.position.x / cell) * cell, Math.round(player.position.z / cell) * cell)
   })
   return (

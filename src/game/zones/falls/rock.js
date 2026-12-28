@@ -80,8 +80,8 @@ cliffMaterial.onBeforeCompile = (shader) => {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.075, 0.03), soaked * smoothstep(0.5, 0.75, rough_.x) * 0.35 * (1.0 - uSnow)); // moss in the spray
       float crumbs = texture2D(uSnowMap, vOn.xz / 0.8).b;
       lying = smoothstep(0.5, 0.72, faces.y + (crumbs - 0.45) * 0.45);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.125, 0.045) * (0.6 + crumbs), lying * (1.0 - uSnow) * 0.55 * (1.0 - soaked)); // turf on the ledges
-      lying *= uSnow * (1.0 - soaked * 0.9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.125, 0.045) * (0.6 + crumbs), lying * (1.0 - uSnow) * (1.0 - smoothstep(18.0, 25.0, vOn.y)) * 0.55 * (1.0 - soaked)); // turf on the ledges
+      lying *= snowAt(vOn.y) * (1.0 - soaked * 0.9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.8, 0.9), lying);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize((viewMatrix * vec4(normalize(faces + lean3 * (1.0 - lying * 0.8)), 0.0)).xyz);

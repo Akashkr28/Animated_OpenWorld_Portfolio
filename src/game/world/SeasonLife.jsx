@@ -282,10 +282,12 @@ function Butterflies({ count = 46 }) {
     if (!mesh.current.visible) return
     const t = world.uTime.value, { x, z } = player.position
     parts.each.forEach((b, i) => {
+      if (b.on && player.position.y > 20) b.on = false
       if (!b.on || Math.hypot(b.x - x, b.z - z) > 26) {
         // Somewhere in the meadow nearby, out of the way of where you're standing.
         const a = Math.random() * 6.283, r = b.on ? 18 + Math.random() * 7 : 4 + Math.random() * 20, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r
-        if (open(nx, nz)) { b.x = nx; b.z = nz; b.on = true }
+        if (open(nx, nz) && heightAt(nx, nz) < 17) { // none on the bare mountain
+          b.x = nx; b.z = nz; b.on = true }
       }
       const s = b.seed, px = b.x + Math.sin(t * 0.43 + s) * 1.9 + Math.sin(t * 1.1 + s * 2) * 0.7, pz = b.z + Math.cos(t * 0.37 + s * 1.3) * 1.9 + Math.cos(t * 0.9 + s) * 0.7
       const vx = Math.cos(t * 0.43 + s) * 0.82 + Math.cos(t * 1.1 + s * 2) * 0.77, vz = -Math.sin(t * 0.37 + s * 1.3) * 0.7 - Math.sin(t * 0.9 + s) * 0.63

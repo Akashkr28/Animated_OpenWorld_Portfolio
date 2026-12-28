@@ -23,6 +23,12 @@ const fragmentShader = /* glsl */ `
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
+  // The same, running once round the whole horizon and meeting itself, with "many" bumps on the way.
+  float round_(float turn, float many, float seed) {
+    float x = turn * many, i = floor(x), f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(hash(vec2(mod(i, many), seed)), hash(vec2(mod(i + 1.0, many), seed)), f);
+  }
   float fbm(vec2 p) {
     float v = 0.0, a = 0.5;
     for (int i = 0; i < 4; i++) { v += noise(p) * a; p = p * 2.03 + 7.1; a *= 0.5; }
@@ -69,15 +75,18 @@ const fragmentShader = /* glsl */ `
       }
     }
     // Other islands, very far off: two faint ranks of worn hills with wide gaps of open sea between.
-    if (dir.y < 0.1 && dir.y > -0.03) {
-      float a = atan(dir.z, dir.x) * 3.0;
+    // They carry on down below the horizon, sinking into the haze, so from high up nobody sees where they end.
+    if (dir.y < 0.1) {
+      float turn = atan(dir.z, dir.x) / 6.2831853 + 0.5;
       for (int k = 0; k < 2; k++) {
-        float f = float(k), x = a * (1.0 + f * 0.7) + f * 11.3 + 20.0;
-        float isle = smoothstep(0.6, 0.86, noise(vec2(x * 0.75, 3.0 + f * 9.0)));
-        float ridge = isle * (0.35 + 0.65 * noise(vec2(x * 3.1, 7.0 + f))) * (0.8 + 0.2 * noise(vec2(x * 13.0, 1.0))) * (0.078 - f * 0.02);
-        float land = smoothstep(0.0012, -0.0012, dir.y - ridge) * step(0.004, ridge);
+        float f = float(k);
+        float isle = smoothstep(0.6, 0.86, round_(turn, 14.0 + f * 10.0, 3.0 + f * 9.0));
+        float ridge = isle * (0.35 + 0.65 * round_(turn, 58.0 + f * 41.0, 7.0 + f)) * (0.8 + 0.2 * round_(turn, 245.0 + f * 171.0, 1.0)) * (0.078 - f * 0.02);
+        float land = smoothstep(0.0012, -0.0012, dir.y - ridge) * smoothstep(0.0, 0.012, ridge);
         vec3 tone = mix(uHorizon * mix(0.5, 0.22, uNight), uHorizon, 0.15 + f * 0.3);
-        col = mix(col, tone, land * (0.95 - f * 0.2));
+        // The haze lies thickest at their feet.
+        tone = mix(uHorizon, tone, smoothstep(-0.004, 0.05, dir.y));
+        col = mix(col, tone, land * (0.95 - f * 0.2) * smoothstep(-0.03, 0.012, dir.y));
       }
     }
     col += vec3(0.75, 0.8, 1.0) * uFlash * 0.45;

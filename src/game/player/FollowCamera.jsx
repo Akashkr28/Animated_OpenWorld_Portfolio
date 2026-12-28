@@ -7,6 +7,7 @@ import { arrival } from '../Arrival'
 import { heightAt } from '../world/heightfield'
 import { HOUSE } from '../world/layout'
 import { coverDepth } from '../world/snowCover'
+import { summit } from '../world/summit'
 import { world as shared } from '../world/uniforms'
 import { useGameStore } from '../../store/useGameStore'
 import { prefersReducedMotion } from '../../lib/device'
@@ -107,9 +108,10 @@ export default function FollowCamera() {
     const dirZ = Math.cos(cameraState.yaw) * cp
 
     // Shortens the boom when something solid sits between the character and the camera.
-    let allowed = o.zoom
+    const reach = o.zoom + summit.here * 2.4 // stands back on the summit, to take in the view
+    let allowed = reach
     const ray = new rapier.Ray(focus.current, { x: dirX, y: dirY, z: dirZ })
-    const hit = world.castRay(ray, o.zoom + 0.4, true, undefined, undefined, undefined, player.body, (c) => !seeThrough.has(c.handle))
+    const hit = world.castRay(ray, reach + 0.4, true, undefined, undefined, undefined, player.body, (c) => !seeThrough.has(c.handle))
     if (hit) allowed = Math.max(1.1, (hit.timeOfImpact ?? hit.toi) - 0.35)
 
     const rate = allowed < o.dist ? 22 : 3

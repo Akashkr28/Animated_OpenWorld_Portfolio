@@ -32,6 +32,8 @@ export const PATHS = [
   trail([[-46, 9], [-68, 32], [-90, 58], [-103, 72]], 56),
   trail([[0, 27], [-6, 52], [-10, 84], [-12, 136]], 70),
   trail([[-2, -52], [-25, -74], [-52, -94]], 50),
+  // The last few steps to the very top. `late` keeps it out of the way of trees and rocks that were placed before it.
+  { ...trail([[108, -90], [105.6, -86.6], [102.6, -82.6]], 3), width: 1, late: true },
 ].map((p) => ({ width: 1.7, ...p, points: p.curve.getSpacedPoints(p.samples) }))
 
 export const MOUNTAIN = { x: 105, z: -85, height: 40, radius: 44 }
@@ -62,7 +64,7 @@ export const WATERFALL = { x: 71, z: -65, y: 5.2 }
 
 // Hidden places. `flat` levels the ground around them; `radius` is the discovery range.
 export const LANDMARKS = [
-  { id: 'summit', x: 106, z: -86, radius: 9, flat: 0 },
+  { id: 'summit', x: 100.3, z: -80, radius: 9, flat: 0, arrival: [103.4, -83.2], look: { x: 30, z: -10 } },
   { id: 'falls', x: 79, z: -57, radius: 13, flat: 0 },
   { id: 'windmill', x: 114, z: 12, radius: 12, flat: 9 },
   { id: 'grove', x: -105, z: -45, radius: 12, flat: 10 },

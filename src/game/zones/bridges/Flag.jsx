@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { env } from '../../world/environment'
 import { canvasMap } from '../../world/textures'
 import { world } from '../../world/uniforms'
 import { timber } from '../cabin/materials'
@@ -30,13 +32,13 @@ function sheet() {
 // Swings to face down the wind, hangs lower as it drops, and carries travelling folds that grow
 // toward the free end. The pole edge stays put.
 const BLOW = /* glsl */ `
-  uniform float uTime, uWind;
+  uniform float uTime, uWind, uFlap;
   uniform vec2 uWindDir;
   attribute float aSide;
   varying vec2 vCloth;
   vec3 blow(float s, float v) {
-    float lift = 0.2 + 0.8 * smoothstep(0.05, 0.75, uWind), pace = 2.4 + uWind * 6.5;
-    float folds = sin(s * 6.4 - uTime * pace + v * 1.3) * 0.62 + sin(s * 11.0 - uTime * pace * 1.37 - v * 2.6) * 0.27 + sin(s * 17.0 - uTime * pace * 1.9 + v * 5.0) * 0.11;
+    float lift = 0.2 + 0.8 * smoothstep(0.05, 0.75, uWind);
+    float folds = sin(s * 6.4 - uFlap + v * 1.3) * 0.62 + sin(s * 11.0 - uFlap * 1.37 - v * 2.6) * 0.27 + sin(s * 17.0 - uFlap * 1.9 + v * 5.0) * 0.11;
     vec3 dir = vec3(uWindDir.x, 0.0, uWindDir.y), side = vec3(-dir.z, 0.0, dir.x);
     // Slack cloth gathers into upright pleats against the pole.
     float reach = mix(0.36, 0.96, lift), sway = folds * pow(s, 0.8) * mix(0.16, 0.2, lift) + sin(s * 21.0 + v * 2.0) * 0.05 * (1.0 - lift) * s;
@@ -48,15 +50,15 @@ const PLACE = /* glsl */ `
   vec3 here = blow(position.x, position.y);
   vec3 clothN = normalize(cross(blow(position.x + 0.02, position.y) - here, blow(position.x, position.y + 0.03) - here)) * aSide;
   vCloth = position.xy;`
-const wind = () => ({ uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir })
-
 function clothMaterials(color, stripe) {
+  // `uFlap` is how far its folds have travelled. A gust then quickens them without throwing them about.
+  const blowing = { uTime: world.uTime, uWind: { value: 0.2 }, uFlap: { value: 0 }, uWindDir: world.uWindDir }
   const cloth = new THREE.MeshStandardMaterial({ roughness: 0.93 })
   cloth.customProgramCacheKey = () => 'flag'
   // A swallow-tail cut from the free end.
   const TAIL = 'if (vCloth.x > 1.0 - 0.24 * (1.0 - abs(vCloth.y) * 2.0)) discard;'
   cloth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, wind(), canvasMap, { uField: { value: new THREE.Color(color) }, uStripe: { value: new THREE.Color(stripe) } })
+    Object.assign(shader.uniforms, blowing, canvasMap, { uField: { value: new THREE.Color(color) }, uStripe: { value: new THREE.Color(stripe) } })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${BLOW}`)
       .replace('#include <beginnormal_vertex>', `${PLACE}\nvec3 objectNormal = clothN;`)
@@ -81,11 +83,11 @@ function clothMaterials(color, stripe) {
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
   depth.customProgramCacheKey = () => 'flag-depth'
   depth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, wind())
+    Object.assign(shader.uniforms, blowing)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${BLOW}`).replace('#include <begin_vertex>', `${PLACE}\nvec3 transformed = here;`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCloth;').replace('#include <map_fragment>', TAIL)
   }
-  return { cloth, depth }
+  return { cloth, depth, blowing }
 }
 
 // `foot` is what holds the pole up: bolted to a deck, or wedged with stones in the ground.
@@ -110,10 +112,16 @@ function pole(foot) {
   return m.geometry()
 }
 
-export default function Flag({ position, color = '#d8604a', stripe = '#efe3cb', foot = 'ground' }) {
+export default function Flag({ position, color = '#d8604a', stripe = '#efe3cb', foot = 'ground', wind = () => env.wind }) {
   const parts = useMemo(() => ({ cloth: sheet(), pole: pole(foot) }), [foot])
   useEffect(() => () => { parts.cloth.dispose(); parts.pole.dispose() }, [parts])
   const materials = useMemo(() => clothMaterials(color, stripe), [color, stripe])
+  useFrame((_, dt) => {
+    const { uWind, uFlap } = materials.blowing
+    // Cloth takes a moment to answer the wind.
+    uWind.value += (wind() - uWind.value) * (1 - Math.exp(-Math.max(0, dt) * 3.5))
+    uFlap.value += Math.min(Math.max(0, dt), 0.1) * (2.4 + uWind.value * 6.5)
+  })
   return (
     <group position={position}>
       <mesh geometry={parts.pole} material={timber} castShadow receiveShadow />

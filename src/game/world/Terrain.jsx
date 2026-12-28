@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
 import { AO_LAYER, SNOW_GLSL, snowMap, surfaces } from './textures'
-import { coverUniforms, YARD_GLSL } from './snowCover'
+import { coverUniforms, LOFTY_GLSL, YARD_GLSL } from './snowCover'
 import { CAMP_GLSL, campfire } from './campfire'
 import { WASH_GLSL } from './waves'
 import { GROUND_GLSL, groundUniforms } from './ground'
@@ -114,18 +114,37 @@ function paintGround(size, span) {
 
 const CORE_SPAN = 170
 
+// Snow on rock. It isn't blended over it but given a height of its own: it fills cracks and shelves, holds where
+// the slope lets it, and is torn at two sizes, so it ends in a hard, broken edge with a little shade under it.
+const CRAG = /* glsl */ `
+        if (crag > 0.01) {
+          vec3 shaped = normalize(normalize(vRockN) + rockLean * 1.1);
+          // Measured along the face on anything steep, or its edges would be dragged out down the slope.
+          vec3 face_ = normalize(vRockN);
+          vec2 along_ = normalize(vec2(-face_.z, face_.x) + 1e-4), on_ = mix(vGround, vec2(dot(vGround, along_), vRockAt.y * 1.25), smoothstep(0.86, 0.72, face_.y));
+          float far_ = length(vViewPosition), wide_ = texture2D(uSnowMap, on_ / 13.0 + 0.3).b - 0.45, tear = texture2D(uSnowMap, on_ / 4.6).b - 0.45, fine_ = texture2D(uSnowMap, on_.yx / 0.9).b - 0.45;
+          float lofty = smoothstep(23.0, 32.0, vRockAt.y), stripped = lofty * (1.0 - smoothstep(0.0, 0.16, loftyDepth(vGround)));
+          float held = snowHere * 1.3 - 1.02 + (face_.y - 0.8) * 2.4 + (shaped.y - face_.y) * 0.75 + (1.0 - cragOpen) * 0.5 + shelf * 0.55 + wide_ * 1.7 + tear * 0.75 + fine_ * 0.3 * (1.0 - smoothstep(14.0, 45.0, far_)) - stripped * 0.7;
+          float soft = clamp(fwidth(held) * 0.8, 0.02, 0.3);
+          snowy = smoothstep(-soft, soft, held) * smoothstep(0.02, 0.2, snowHere) * above;
+          diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(-0.22, 0.0, held) * (1.0 - snowy) * crag * snowHere;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.81, 0.9), snowy * crag);
+          vec3 resting = normalize(mix(shaped, normalize(vRockN), snowy * 0.85));
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(resting, 0.0)).xyz), crag * 0.96));
+        }`
+
 // Blends a sharper texture over the portfolio zones and darkens the ground when wet.
 function terrainMaterial(far, core) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, map: far, flatShading: true })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCore = { value: core }
     shader.uniforms.uWet = world.uWet
-    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, ...surfaces, ...campfire, ...groundUniforms, uTime: world.uTime, uRain: world.uRain })
+    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, uDrift: coverUniforms.uDrift, ...surfaces, ...campfire, ...groundUniforms, uTime: world.uTime, uRain: world.uRain })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vRockAt, vRockN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\nvRockAt = position;\nvRockN = normal;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;\nvec3 freshLean = vec3(0.0);\nfloat freshRough = 0.9, fresh = 0.0;\nuniform vec3 uTop, uHorizon;\nuniform float uRain;\n${GROUND_GLSL}\n${TRODDEN_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0, crag = 0.0, cragOpen = 1.0, shelf = 0.0, snowHere = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${LOFTY_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;\nvec3 freshLean = vec3(0.0);\nfloat freshRough = 0.9, fresh = 0.0;\nuniform vec3 uTop, uHorizon;\nuniform float uRain;\n${GROUND_GLSL}\n${TRODDEN_GLSL}`)
       .replace('#include <map_fragment>', `
         vec2 coreUv = vGround / ${CORE_SPAN.toFixed(1)} + 0.5;
         float inCore = 1.0 - smoothstep(0.42, 0.5, max(abs(coreUv.x - 0.5), abs(coreUv.y - 0.5)));
@@ -137,10 +156,13 @@ function terrainMaterial(far, core) {
         vec3 rockN = normalize(vRockN);
         // The painted ground is only winter's now, showing through its snow. The rest of the year has its own.
         fresh = 1.0 - smoothstep(0.35, 0.95, uSnow);
-        if (fresh > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, freshGround(vRockAt, rockN, ground.rgb, freshLean, freshRough), fresh);
+        if (fresh > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, freshGround(vRockAt, rockN, freshLean, freshRough), fresh);
         cliff = smoothstep(0.84, 0.68, rockN.y);
+        // The mountain and every steep bank are rock too, laid the same way.
+        crag = max(cliff, stonyAt(vRockAt, rockN, texture2D(uPaths, vGround / ${SPAN.toFixed(1)} + 0.5).r));
+        snowHere = snowAt(vRockAt.y + (texture2D(uSnowMap, vGround / 9.0).b - 0.45) * 9.0);
         vec3 big = vRockAt / 5.2, small = vRockAt / 1.7, bx = dFdx(big), by = dFdy(big), sx = dFdx(small), sy = dFdy(small);
-        if (cliff > 0.01) {
+        if (crag > 0.01) {
           vec3 side = pow(abs(rockN), vec3(5.0));
           side /= side.x + side.y + side.z;
           vec3 colour = vec3(0.0);
@@ -161,22 +183,24 @@ function terrainMaterial(far, core) {
           }
           // Faint beds of paler and darker stone, tilted a little.
           float bed = sin((vRockAt.y + vRockAt.x * 0.12 - vRockAt.z * 0.07) * 1.9 + colour.r * 1.5) * 0.5 + 0.5;
-          vec3 stone = vec3(0.25, 0.229, 0.2) * mix(0.8, 1.18, bed) * colour * mix(0.65, 1.0, open_);
-          diffuseColor.rgb = mix(diffuseColor.rgb, stone, cliff);
+          // Beds that weather at different rates leave the hillside in low steps, wherever it slopes.
+          float broken = texture2D(uSnowMap, vGround / 6.1).b, rise = (vRockAt.y + vRockAt.x * 0.1 - vRockAt.z * 0.07 + (broken - 0.45) * 2.6) / 1.35, in_ = fract(rise), sloped = smoothstep(0.96, 0.88, rockN.y) * (1.0 - smoothstep(0.12, 0.4, fwidth(rise)));
+          shelf = smoothstep(0.02, 0.14, in_) * (1.0 - smoothstep(0.3, 0.62, in_)) * sloped;
+          float under = smoothstep(0.84, 0.97, in_) * sloped;
+          rockLean.y += shelf * 0.7 - under * 0.55;
+          cragOpen = open_ * (1.0 - under * 0.5);
+          vec3 stone = vec3(0.25, 0.229, 0.2) * mix(0.8, 1.18, bed) * colour * mix(0.5, 1.0, cragOpen);
+          diffuseColor.rgb = mix(diffuseColor.rgb, stone * (1.0 - uWet * 0.3), crag);
         }`)
       // Autumn dries the meadows, and winter snow lies on everything above the waterline.
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (cliff > 0.01) {
-          // Smooth the coarse triangles, then let the rock's own relief shape the light.
-          vec3 shaped = normalize(normalize(vRockN) * 1.0 + rockLean * 1.1);
-          normal = normalize(mix(normal, normalize((viewMatrix * vec4(shaped, 0.0)).xyz), cliff * 0.85));
-        }
+        float snowy = 0.0;
         // Slopes and banks are shaded smoothly too, or the ground's big triangles show as rows of spikes.
-        float sloping = smoothstep(0.985, 0.93, normalize(vRockN).y) * (1.0 - cliff);
-        normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vRockN), 0.0)).xyz), max(sloping, fresh * (1.0 - cliff))));
+        float sloping = smoothstep(0.985, 0.93, normalize(vRockN).y) * (1.0 - crag);
+        normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vRockN), 0.0)).xyz), max(sloping, fresh * (1.0 - crag))));
         if (fresh > 0.0) {
           vec3 fine = normalize(normalize(vRockN) + freshLean * (1.0 - smoothstep(30.0, 90.0, length(vViewPosition)) * 0.7));
-          normal = normalize(mix(normal, normalize((viewMatrix * vec4(fine, 0.0)).xyz), fresh * (1.0 - cliff)));
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(fine, 0.0)).xyz), fresh * (1.0 - crag)));
           roughnessFactor = mix(roughnessFactor, freshRough, fresh);
         }
         diffuseColor.rgb = autumnDry(diffuseColor.rgb, uAutumn * 0.85);
@@ -188,12 +212,13 @@ function terrainMaterial(far, core) {
         float bare = smoothstep(0.42, 0.62, yardAt(vGround).g + (texture2D(uSnowMap, vGround / 3.4).b - 0.5) * 1.5 + (texture2D(uSnowMap, vGround / 0.8).b - 0.45) * 0.4);
         vec3 trodColour = vec3(0.0);
         vec2 trodLean = vec2(0.0);
-        float trodRough = 0.6, trod = uSnow > 0.02 ? trodden(vGround, length(fwidth(vGround)), trodColour, trodLean, trodRough) * uSnow * above * (1.0 - cliff) : 0.0;
+        float trodRough = 0.6, lies = max(uSnow, snowHere * step(24.0, vRockAt.y)), trod = lies > 0.02 ? trodden(vGround, length(fwidth(vGround)), trodColour, trodLean, trodRough) * lies * above * (1.0 - cliff) : 0.0;
         bare *= 1.0 - trod;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.23, 0.17) * (0.6 + diffuseColor.g), bare * uSnow * 0.75);
-        diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.8 * above * (1.0 - bare * 0.88));
+        diffuseColor.rgb = snowCover(diffuseColor.rgb, seasonWorldNormal(normal), uSnow * 0.8 * above * (1.0 - bare * 0.88) * (1.0 - crag));
+${CRAG}
         // Up close, the snow breaks into lumps, grain and glinting crystals.
-        float reachSnow = uSnow * above * (1.0 - smoothstep(16.0, 34.0, length(vViewPosition))) * (1.0 - cliff);
+        float reachSnow = mix(uSnow * above, snowy, crag) * (1.0 - smoothstep(16.0, 34.0, length(vViewPosition)));
         if (reachSnow > 0.01) {
           vec3 groundAt = seasonWorldPos(-vViewPosition), groundUp = seasonWorldNormal(normal);
           float pixel = length(fwidth(vGround)), pit;
@@ -218,7 +243,7 @@ function terrainMaterial(far, core) {
           roughnessFactor = mix(roughnessFactor, 0.16, soaked * sandy);
         }
         // Packed snow and wet ground are smoother than grass, so they pick up a low sheen.
-        roughnessFactor = mix(roughnessFactor, 0.62, uSnow * above);
+        roughnessFactor = mix(roughnessFactor, 0.62, mix(uSnow * above, snowy, crag));
         roughnessFactor = mix(roughnessFactor, trodRough, trod);`)
       .replace('#include <opaque_fragment>', `
         vec3 warm = campLight(vRockAt, seasonWorldNormal(normal));

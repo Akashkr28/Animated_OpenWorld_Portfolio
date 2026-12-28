@@ -1,3 +1,4 @@
+import { summit, updateSummit } from './summit'
 import * as THREE from 'three'
 import { world } from './uniforms'
 import { camera } from '../player/playerState'
@@ -257,7 +258,9 @@ export function updateEnvironment(dt) {
   world.uSnow.value = env.seasonMix.winter
 
   // The arrival looks down from high up, so the haze lifts until the robot lands.
-  const clearAir = arrival.active ? arrival.blend : 0
+  // So does climbing out above it all, unless the weather's really in.
+  updateSummit(Math.max(0, dt), t, env.wind, env.windAngle)
+  const clearAir = arrival.active ? arrival.blend : summit.here * 0.72 * (1 - THREE.MathUtils.smoothstep(Math.max(env.fog, env.gale), 0.3, 0.8))
   const thick = Math.max(env.fog, env.gale)
   world.uFogNear.value = 42 - thick * 32 + clearAir * 470
   world.uFogFar.value = 400 - thick * 305 + clearAir * 1230
@@ -268,7 +271,7 @@ export function updateEnvironment(dt) {
   // Light rain drops away faster than it falls, so the sound ends with the last visible streaks.
   // In winter the rain falls as snow, which is silent.
   const rainHeard = env.rain * Math.min(1, env.rain * 2.5) * (1 - env.seasonMix.winter)
-  setAmbience({ wind: env.wind + env.gale * 1.3, rain: rainHeard, night: night * (1 - env.rain) })
+  setAmbience({ wind: env.wind + env.gale * 1.3 + summit.here * (0.8 + summit.gust * 2.1), howl: summit.here * (0.12 + summit.gust ** 2 * 0.88), rain: rainHeard, night: night * (1 - env.rain) })
   publishClock()
 }
 
