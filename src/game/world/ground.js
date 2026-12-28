@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { isTouchDevice } from '../../lib/device'
 import { SPAN } from './heightfield'
 import { CAMP, FLOORS, GROVE, PATHS, RUINS } from './layout'
+import { BRIM, rainUniforms, RIPPLES_GLSL } from './rain'
 import { groundMaps } from './textures'
 import { world } from './uniforms'
 
@@ -29,7 +30,7 @@ const pathMap = (() => {
   t.needsUpdate = true
   return t
 })()
-export const groundUniforms = { uSummer: world.uSummer, uTop: world.uTop, uHorizon: world.uHorizon, uPaths: { value: pathMap }, ...groundMaps }
+export const groundUniforms = { uSummer: world.uSummer, uTop: world.uTop, uHorizon: world.uHorizon, uPaths: { value: pathMap }, ...groundMaps, ...rainUniforms }
 
 const f = (v) => v.toFixed(3)
 const LAYERS = { grass: [0, 1.7], clover: [1, 1.25], soil: [2, 2.3], path: [3, 2.2], sand: [4, 3.1], shell: [5, 1.9] }
@@ -38,7 +39,7 @@ export const GROUND_GLSL = /* glsl */ `
   uniform highp sampler2DArray uGroundColor, uGroundDetail;
   uniform sampler2D uPaths;
   uniform float uSummer;
-  float puddled = 0.0, film = 0.0; // standing water, and the thin sheen on anything hard that's wet
+  float puddled = 0.0, deep_ = 0.0, film = 0.0; // standing water, and the thin sheen on anything hard that's wet
   float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.31); }
   float gNoise(vec2 p) {
     vec2 i = floor(p), t = fract(p);
@@ -58,19 +59,8 @@ export const GROUND_GLSL = /* glsl */ `
     d = mix(da, db, t);`}
   }
 
-  // Rings spreading where drops land: small, brief, and only a tilt of the water, so they show as a shiver in
-  // what it reflects.
-  vec2 rainRings(vec2 p) {
-    vec2 tilt = vec2(0.0);
-    for (int k = 0; k < 2; k++) {
-      vec2 q = p * (k == 0 ? 2.7 : 3.9) + float(k) * 0.37, cell = floor(q);
-      float h = gHash(cell + float(k) * 7.0), t = uTime * (1.2 + h * 0.6) + h * 9.0, age = fract(t), beat = mod(floor(t), 61.0);
-      vec2 from = fract(q) - 0.5 - (vec2(gHash(cell + beat * 3.1), gHash(cell + beat * 5.7 + 2.0)) - 0.5) * 0.4;
-      float l = length(from), off = l - age * 0.3;
-      tilt += from / max(l, 0.01) * sin(off * 52.0) * smoothstep(0.075, 0.0, abs(off)) * (1.0 - age) * (1.0 - age);
-    }
-    return tilt;
-  }
+  uniform float uPool;
+  ${RIPPLES_GLSL}
 
   // Paving. For the slab under \`q\`: how far in from its edge, the way to that edge, and its middle.
   struct Slab { float edge; vec2 way, middle; float id; };
@@ -224,19 +214,27 @@ export const GROUND_GLSL = /* glsl */ `
 
     // Rain soaks in and darkens everything, bare earth most of all.
     float soak = uWet * (1.0 - uSnow), hard = clamp(road + bare * dry * 0.8, 0.0, 1.0);
-    sum *= mix(vec3(1.0), mix(vec3(0.74, 0.76, 0.76), vec3(0.46, 0.45, 0.46), max(hard, beach)), soak);
-    rough = mix(rough, mix(0.6, 0.34, hard), soak);
+    sum *= mix(vec3(1.0), mix(vec3(0.74, 0.76, 0.76), vec3(0.42, 0.405, 0.4), max(hard, beach)), soak);
+    rough = mix(rough, mix(0.6, 0.28, hard), soak);
     film = road * 0.5 + bare * dry * 0.2;
-    // Water stands in every dip that's level enough to hold it, most of all in the wheel tracks. In spring
-    // there's always some about, and the rest of the year it comes and goes with the rain.
-    float standing = max(uSpring, smoothstep(0.2, 0.9, soak)), brim = 0.7 - soak * 0.055;
-    float dip = gNoise(at.xz * 0.21 + 91.0) * 0.55 + gNoise(at.xz * 0.77 + 13.0) * 0.45 + road * (0.05 + track * 0.09);
-    puddled = smoothstep(brim, brim + 0.035, dip + (n3 - 0.5) * 0.03) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * standing * (1.0 - stony);
-    float shore_ = smoothstep(brim - 0.08, brim, dip) * (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * standing * (1.0 - stony);
-    sum *= mix(1.0, 0.62, shore_); // mud round the edge
-    sum = mix(sum, sum * 0.34 + vec3(0.012, 0.012, 0.01), puddled);
+    // Water stands in every dip of a path that's level enough to hold it, most of all in the wheel tracks. It rises
+    // while it rains and dries off slowly after. In spring there's always some about.
+    float standing = max(uSpring * 0.6, uPool) * (1.0 - uSnow), brim = mix(${f(BRIM[0])}, ${f(BRIM[1])}, standing);
+    // Only the path itself holds any. Its edge falls away under the grass, so no puddle runs out across it.
+    float bed = smoothstep(-0.12, 0.62, path.x + ragged * 0.45), level_ = (1.0 - smoothstep(0.1, 0.24, steep)) * dry_(at.y) * (1.0 - stony) * step(0.02, standing);
+    float dip = gNoise(at.xz * 0.21 + 91.0) * 0.55 + gNoise(at.xz * 0.77 + 13.0) * 0.45 + 0.05 + track * 0.09 - (1.0 - bed) * 0.3;
+    float shape_ = dip + (n3 - 0.5) * 0.035 + (gNoise(at.xz * 9.0) - 0.5) * 0.022;
+    puddled = smoothstep(brim, brim + 0.022, shape_) * level_;
+    deep_ = smoothstep(brim, brim + 0.13, shape_) * level_;
+    // Round it the ground is soaked to mud: darkest and shiniest right at the water, and gone a hand's width or two out.
+    float shore_ = smoothstep(brim - 0.1, brim + 0.005, shape_) * level_;
+    sum *= mix(vec3(1.0), vec3(0.42, 0.385, 0.36), shore_ * (1.0 - 0.35 * puddled));
+    tilt *= 1.0 - shore_ * 0.35;
+    // Looking down into it: brown and dim, more so where it's deep, with the bottom still showing through.
+    sum = mix(sum, sum * mix(0.8, 0.3, deep_) + vec3(0.006, 0.006, 0.005) * deep_, puddled);
     tilt *= 1.0 - puddled;
-    rough = mix(mix(rough, 0.55, shore_), 0.03, puddled);
+    rough = mix(mix(rough, 0.3, shore_ * shore_), 0.04, puddled);
+    film = max(film, shore_ * 0.8);
 
     // The paved floors.
     ${FLOORS.map(({ x, z, radius, kind, tone }) => `{
@@ -264,9 +262,12 @@ export const GROUND_GLSL = /* glsl */ `
         paved = mix(paved, mix(vec3(0.075, 0.125, 0.03), vec3(0.15, 0.2, 0.055), n3) * (0.65 + 0.7 * gNoise(at.xz * 23.0)), moss * 0.85);
         float inside = max(laid, step(length(q), ${f(radius - 0.9)}));
         paved *= mix(1.0, 0.52, soak);
-        sum = mix(sum, paved, inside);
         tilt = mix(tilt, lean1 * stone * (1.0 - moss * 0.6), inside);
-        float pool = smoothstep(0.55, 0.6, gNoise(q * 0.42 + 3.0) * 0.6 + gNoise(q * 1.15 + 8.0) * 0.4 + (0.05 - min(edge, 0.05)) * 1.2) * smoothstep(0.25, 0.9, soak);
+        float low_ = gNoise(q * 0.42 + 3.0) * 0.6 + gNoise(q * 1.15 + 8.0) * 0.4 + (0.05 - min(edge, 0.05)) * 1.2 + (n3 - 0.5) * 0.03, top_ = mix(0.8, 0.545, uPool * (1.0 - uSnow));
+        float pool = smoothstep(top_, top_ + 0.035, low_);
+        deep_ = mix(deep_, pool * 0.4, inside);
+        paved *= mix(1.0, 0.62, pool);
+        sum = mix(sum, paved, inside);
         puddled = mix(puddled, pool, inside);
         film = mix(film, 0.75, inside);
         rough = mix(rough, mix(0.95, mix(0.62, 0.86, relief.b), stone * (1.0 - moss)) * mix(1.0, 0.4, soak), inside);

@@ -9,6 +9,8 @@ import { WASH_GLSL } from './waves'
 import { GROUND_GLSL, groundUniforms } from './ground'
 import { heights, heightAt, meadowColor, meadowNoise, mulberry32, SEG, slopeAt, smoothstep, SPAN } from './heightfield'
 import { PATHS, SOCIAL, ZONES } from './layout'
+import { isTouchDevice } from '../../lib/device'
+import { mirror } from './mirror'
 import { TRODDEN_GLSL } from './trodden'
 import { SEASON_GLSL, world } from './uniforms'
 
@@ -114,6 +116,69 @@ function paintGround(size, span) {
 
 const CORE_SPAN = 170
 
+// Water lying on the ground mirrors what stands round it: the picture of the surroundings, or on phones a plain sky
+// over a line of trees, then the nearest lamp and the robot, who aren't in the picture. Rings from the rain and from
+// his jets only lean its surface. Hard ground that's merely wet does the same, faintly, at a slant.
+const POOLS = /* glsl */ `
+        float sheen = film * max(uWet, puddled) * (1.0 - uSnow) * fresh * (1.0 - cliff), pooled = puddled * fresh;
+        if (max(sheen, pooled) > 0.01) {
+          vec3 look = normalize(vRockAt - cameraPosition);
+          float away_ = length(vViewPosition), grain_ = length(fwidth(vGround)) * 0.6, close_ = 1.0 - smoothstep(16.0, 30.0, away_);
+          vec2 shiver = (vec2(texture2D(uSnowMap, vGround * 0.6 + uTime * 0.02).r, texture2D(uSnowMap, vGround.yx * 0.6 - uTime * 0.016).r) - 0.5) * 0.03, rings = vec2(0.0);
+          if (uRain > 0.01 && close_ > 0.0) rings = dripRings(vGround, min(1.0, uRain * mix(uRain, 1.0, 0.45) * 1.05), grain_, uTime, pooled > 0.05 ? 3 : 1) * close_ * mix(0.16, 0.62, pooled);
+          rings += jetRings(vGround, uTime) * pooled * 0.4;
+          vec3 flat_ = normalize(vec3(shiver.x + rings.x, 1.0, shiver.y + rings.y) + freshLean * 0.35 * (1.0 - pooled)), up_ = reflect(look, flat_);
+          up_.y = abs(up_.y) + 0.015;
+          vec3 seen = mix(uHorizon, uTop, pow(clamp(up_.y * 1.4, 0.0, 1.0), 0.6));
+          ${isTouchDevice() ? '' : 'if (uMirrorOn < 0.5) {'}
+          // The ranks of trees all round stand between the water and the lower sky.
+          float round_ = atan(up_.z, up_.x), line = 0.25 + (gNoise(vec2(round_ * 7.0, 2.0)) - 0.5) * 0.22 + (gNoise(vec2(round_ * 31.0, 5.0)) - 0.5) * 0.1;
+          seen = mix(uHorizon * vec3(0.17, 0.21, 0.19), seen, smoothstep(line - 0.05, line + 0.06, up_.y + (1.0 - smoothstep(0.8, 2.0, vRockAt.y))));
+          ${isTouchDevice() ? '' : `} else {
+            // Aimed as if everything in the picture stood 12 m from where it was taken, so it lies where it should.
+            vec3 from_ = vRockAt - uMirrorAt, ray_ = normalize(up_);
+            float b_ = dot(from_, ray_), c_ = dot(from_, from_) - 144.0;
+            seen = min(textureLod(uMirror, c_ < 0.0 ? from_ + ray_ * (sqrt(b_ * b_ - c_) - b_) : ray_, pooled > 0.05 ? 0.7 : 3.0).rgb, vec3(1.6));
+          }`}
+          // The side of a ring that leans this way looks up past the trees to the open sky, and the other side to the dark.
+          float tips = dot(rings, -normalize(look.xz + 1e-4)) * pooled;
+          seen = mix(seen * (1.0 - 0.45 * smoothstep(0.02, 0.3, -tips)), mix(uHorizon, uTop, 0.35), 0.72 * smoothstep(0.03, 0.36, tips));
+          // The lamp: a flame, drawn out downward by the water's own unevenness.
+          seen += lampMirror(vRockAt, normalize(up_)) * mix(0.35, 1.0, pooled);
+          vec3 beam_ = normalize(up_);
+          if (pooled > 0.05) seen = himMirror(vRockAt, beam_, seen);
+          float slant = 1.0 - clamp(dot(-look, normalize(mix(vec3(0.0, 1.0, 0.0), flat_, 0.6))), 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, seen, max(pooled * (0.085 + 0.915 * pow(slant, 2.35)) * mix(0.86, 0.96, deep_), sheen * (0.04 + 0.8 * pow(slant, 3.4)) * 0.62));
+        }`
+
+const MIRRORED = /* glsl */ `
+  ${isTouchDevice() ? '' : 'uniform samplerCube uMirror;\n  uniform float uMirrorOn;\n  uniform vec3 uMirrorAt;'}
+  vec3 lampMirror(vec3 at, vec3 r) {
+    vec4 lamp;
+    vec3 to;
+    if (!nearestPost(at, lamp, to)) return vec3(0.0);
+    float d = length(to);
+    vec2 side = normalize(to.xz + 1e-4);
+    float across = dot(r.xz, vec2(-side.y, side.x)) * d, along = dot(r.xz, side), rise = (r.y / max(along, 0.02)) * length(to.xz) - to.y;
+    return vec3(1.0, 0.5, 0.15) * uPostLight.x * step(0.0, along) * exp(-across * across * 34.0) * exp(-rise * rise * 1.7) * 1.5 * (1.0 - smoothstep(9.0, 14.0, d));
+  }
+  // The robot is left out of the picture, so his shape is worked out here: two balls, his visor, and his jets.
+  float ballHit(vec3 o, vec3 d, vec3 c, float r) { vec3 q = o - c; float b = dot(q, d), h = b * b - dot(q, q) + r * r; return h < 0.0 ? -1.0 : -b - sqrt(h); }
+  vec3 himMirror(vec3 at, vec3 r, vec3 seen) {
+    vec3 him = uHim.xyz;
+    if (distance(at.xz, him.xz) > 7.0) return seen;
+    float a = ballHit(at, r, him + vec3(0.0, 0.68, 0.0), 0.35), b = ballHit(at, r, him + vec3(0.0, 1.38, 0.0), 0.44);
+    float t = a > 0.0 && (b < 0.0 || a < b) ? a : b;
+    if (t > 0.0) {
+      vec3 n = normalize(at + r * t - him - vec3(0.0, t == a ? 0.68 : 1.38, 0.0));
+      seen = mix(uHorizon, uTop, 0.4) * vec3(0.95, 0.95, 0.93) * (0.4 + 0.45 * max(n.y, 0.0) + 0.2 * max(-n.y, 0.0));
+    }
+    // What glows on him: jets underneath, and the light in his chest.
+    vec3 jet = him + vec3(0.0, 0.2, 0.0) - at;
+    float off = length(cross(jet, r));
+    return seen + vec3(0.2, 0.75, 1.0) * uHim.w * (exp(-off * off * 60.0) * 0.9 + exp(-off * off * 7.0) * 0.16) * step(0.0, dot(jet, r));
+  }`
+
 // Snow on rock. It isn't blended over it but given a height of its own: it fills cracks and shelves, holds where
 // the slope lets it, and is torn at two sizes, so it ends in a hard, broken edge with a little shade under it.
 const CRAG = /* glsl */ `
@@ -139,12 +204,12 @@ function terrainMaterial(far, core) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCore = { value: core }
     shader.uniforms.uWet = world.uWet
-    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, uDrift: coverUniforms.uDrift, ...surfaces, ...campfire, ...groundUniforms, uTime: world.uTime, uRain: world.uRain })
+    Object.assign(shader.uniforms, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uSnowMap: snowMap.uSnowMap, uYard: coverUniforms.uYard, uDrift: coverUniforms.uDrift, ...surfaces, ...campfire, ...groundUniforms, ...(isTouchDevice() ? {} : { uMirror: mirror.uMirror, uMirrorOn: mirror.uMirrorOn }), uTime: world.uTime, uRain: world.uRain })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nvarying vec3 vRockAt, vRockN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\nvRockAt = position;\nvRockN = normal;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0, crag = 0.0, cragOpen = 1.0, shelf = 0.0, snowHere = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${LOFTY_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;\nvec3 freshLean = vec3(0.0);\nfloat freshRough = 0.9, fresh = 0.0;\nuniform vec3 uTop, uHorizon;\nuniform float uRain;\n${GROUND_GLSL}\n${TRODDEN_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\nuniform sampler2D uCore;\nuniform float uWet;\nfloat groundGlint = 0.0, cliff = 0.0, crag = 0.0, cragOpen = 1.0, shelf = 0.0, snowHere = 0.0;\nvarying vec3 vRockAt, vRockN;\nuniform highp sampler2DArray uSurfColor, uSurfDetail;\nvec3 rockLean = vec3(0.0);\nfloat rockRough = 0.9;\n${SEASON_GLSL}\n${SNOW_GLSL}\n${YARD_GLSL}\n${LOFTY_GLSL}\n${CAMP_GLSL}\n${WASH_GLSL}\nuniform float uTime;\nvec3 freshLean = vec3(0.0);\nfloat freshRough = 0.9, fresh = 0.0;\nuniform vec3 uTop, uHorizon;\nuniform float uRain;\n${GROUND_GLSL}\n${TRODDEN_GLSL}\n${MIRRORED}`)
       .replace('#include <map_fragment>', `
         vec2 coreUv = vGround / ${CORE_SPAN.toFixed(1)} + 0.5;
         float inCore = 1.0 - smoothstep(0.42, 0.5, max(abs(coreUv.x - 0.5), abs(coreUv.y - 0.5)));
@@ -248,23 +313,7 @@ ${CRAG}
       .replace('#include <opaque_fragment>', `
         vec3 warm = campLight(vRockAt, seasonWorldNormal(normal));
         outgoingLight = besideLamp(outgoingLight, warm) + diffuseColor.rgb * warm;
-        // Standing water mirrors what's above it, shivering in the wind and ringed by the rain. Hard ground
-        // that's only wet does the same, faintly, at a slant.
-        float sheen = film * uWet * (1.0 - uSnow) * fresh * (1.0 - cliff), pooled = puddled * fresh;
-        if (max(sheen, pooled) > 0.01) {
-          vec3 look = normalize(vRockAt - cameraPosition);
-          vec2 shiver = (vec2(texture2D(uSnowMap, vGround * 0.6 + uTime * 0.02).r, texture2D(uSnowMap, vGround.yx * 0.6 - uTime * 0.016).r) - 0.5) * 0.035;
-          float close_ = 1.0 - smoothstep(9.0, 20.0, length(vViewPosition));
-          if (uRain > 0.02 && close_ > 0.0) shiver += rainRings(vGround) * 0.17 * close_ * min(1.0, uRain * 1.8) * (0.3 + 0.7 * pooled);
-          vec3 flat_ = normalize(vec3(shiver.x, 1.0, shiver.y) + freshLean * 0.35 * (1.0 - pooled));
-          vec3 up_ = reflect(look, flat_);
-          vec3 seen = mix(uHorizon, uTop, pow(clamp(up_.y * 1.4, 0.0, 1.0), 0.6));
-          // The ranks of trees all round stand between the water and the lower sky.
-          float round_ = atan(up_.z, up_.x), line = 0.25 + (gNoise(vec2(round_ * 7.0, 2.0)) - 0.5) * 0.22 + (gNoise(vec2(round_ * 31.0, 5.0)) - 0.5) * 0.1;
-          seen = mix(uHorizon * vec3(0.17, 0.21, 0.19), seen, smoothstep(line - 0.05, line + 0.06, up_.y + (1.0 - smoothstep(0.8, 2.0, vRockAt.y))));
-          float slant = 1.0 - clamp(dot(-look, flat_), 0.0, 1.0);
-          outgoingLight = mix(outgoingLight, seen, max(pooled * (0.06 + 0.94 * pow(slant, 3.2)) * 0.9, sheen * (0.05 + 0.85 * pow(slant, 3.6)) * 0.75));
-        }
+        ${POOLS}
         outgoingLight += vec3(0.9, 0.96, 1.0) * groundGlint * (dot(reflectedLight.directDiffuse, vec3(1.7)) + 0.04);
         #include <opaque_fragment>`)
   }

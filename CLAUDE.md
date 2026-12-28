@@ -110,6 +110,12 @@ Good to know:
   `lastingSnow` in code. `loftyDepth` in `snowCover.js` is where the wind has stripped it, and has a twin in `fullCover`.
 - Gusts up there come from `world/summit.js`: the flag, the sound and the blowing snow all follow `summit.gust`.
 - A path marked `late` in `PATHS` doesn't move trees or boulders. An ordinary new path reshuffles the whole island's.
+- Rain all follows `env.rain`. `env.wet` is how soaked surfaces are (seconds) and `env.pool` how full puddles are (minutes to dry). Rings come from
+  `dripRings` in `world/rain.js`, which the sea and river use too. They only lean the surface, so never draw them as colour.
+- Puddles exist twice: in `ground.js`, and in `splashOn` in `rain.js` so splashes know where they are. Change both together.
+- Splashes and drips are one instanced mesh (`world/Splashes.jsx`). A new roof or ledge that drips goes in `SOURCES` there.
+- The ground reads the picture of the surroundings, and is in it, so `Reflections.jsx` switches that off while taking it. Anything bright and
+  small (fireflies, sparks) must be on layer `NOT_REFLECTED`, or wet floors glare. The ground's shader is at 15 of the 16 textures allowed.
 - The robot is made by `npm run build:character`. Never edit the `.glb` by hand. His paint, seams, wear and raindrops are in `player/paint.js`, and wear only
   shows where the script's `wear` option (saved in the colour's alpha) allows it. `player/motion.js` lays springs over his clips, so change the lean, arms and head there.
 - Flames, sparks, shimmer and the light on the ground all follow `thrust.power` in `player/thrust.js`.

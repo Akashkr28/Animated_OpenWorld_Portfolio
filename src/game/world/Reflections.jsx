@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { player } from '../player/playerState'
 import { mirror } from './mirror'
+import { rainUniforms } from './rain'
 
 const SIZE = 128 // each side of the cube
 const EVERY = 10 // frames between sides, so a full turn takes about a second
@@ -21,15 +22,15 @@ export default function Reflections() {
     return { target, cube }
   }, [gl])
 
+  const [blank] = useState(() => mirror.uMirror.value)
   useEffect(() => {
-    const blank = mirror.uMirror.value
     return () => {
       mirror.uMirrorOn.value = 0
       mirror.uMirror.value = blank
       rig.target.dispose()
       count.current = 0
     }
-  }, [rig])
+  }, [rig, blank])
 
   useFrame(() => {
     const n = count.current++
@@ -41,11 +42,15 @@ export default function Reflections() {
     cube.updateMatrixWorld()
     const before = gl.getRenderTarget(), auto = shadows.autoUpdate, due = shadows.needsUpdate
     shadows.autoUpdate = shadows.needsUpdate = false // reuse this frame's shadows
+    // Puddles mirror this picture and are in it too. They go back to a plain sky while it's being taken.
+    mirror.uMirrorOn.value = 0
+    mirror.uMirror.value = blank
     gl.setRenderTarget(target, side)
     gl.render(scene, cube.children[side])
     gl.setRenderTarget(before)
     shadows.autoUpdate = auto
     shadows.needsUpdate = due
+    if (side === 0 || n <= 5) rainUniforms.uMirrorAt.value.copy(cube.position)
     if (n >= 5) {
       mirror.uMirror.value = target.texture
       mirror.uMirrorOn.value = 1

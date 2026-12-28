@@ -63,6 +63,16 @@ export function updateLamps() { lampUniforms.uPostLight.value.set(env.dark, worl
 export const POSTS_GLSL = /* glsl */ `
   uniform highp sampler2D uPosts;
   uniform vec2 uPostLight;
+  // The lamp that lights this spot most, and the way to it. For water, which mirrors its flame.
+  bool nearestPost(vec3 at, out vec4 lamp, out vec3 to) {
+    lamp = vec4(0.0); to = vec3(0.0);
+    vec2 g = (at.xz / ${SPAN.toFixed(1)} + 0.5) * ${CELLS.toFixed(1)}, cell = floor(g);
+    if (uPostLight.x < 0.02 || min(cell.x, cell.y) < 0.0 || max(cell.x, cell.y) >= ${CELLS.toFixed(1)}) return false;
+    lamp = texelFetch(uPosts, ivec2(cell), 0);
+    vec2 middle = (cell + 0.5 - g) * ${(SPAN / CELLS).toFixed(5)};
+    to = vec3(lamp.x + middle.x, lamp.y - at.y, lamp.z + middle.y);
+    return lamp.w >= 0.1;
+  }
   vec3 postLight(vec3 at, vec3 n) {
     if (uPostLight.x < 0.02) return vec3(0.0);
     vec2 g = (at.xz / ${SPAN.toFixed(1)} + 0.5) * ${CELLS.toFixed(1)}, cell = floor(g);

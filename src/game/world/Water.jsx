@@ -8,6 +8,7 @@ import { LAMPS_GLSL, ROCKS_GLSL, seaUniforms, updateSeaLamps } from './seaMaps'
 import { coverUniforms, LAND_GLSL } from './snowCover'
 import { decksGLSL } from '../zones/bridges/frame'
 import { BOAT_GLSL, boatCut } from '../zones/bridges/boatCut'
+import { rainUniforms, RIPPLES_GLSL } from './rain'
 import { player } from '../player/playerState'
 
 const vertexShader = /* glsl */ `
@@ -51,14 +52,7 @@ const fragmentShader = /* glsl */ `
   ${decksGLSL(['pier', 'isle'])}
   ${BOAT_GLSL}
 
-  // Expanding raindrop rings, one per grid cell.
-  vec2 rainRings(vec2 p) {
-    vec2 cell = floor(p * 0.8);
-    float seed = hash(cell), life = fract(uTime * 1.1 + seed);
-    vec2 d = p - (cell + 0.2 + 0.6 * vec2(seed, hash(cell + 3.0))) / 0.8;
-    float r = length(d), ring = sin((r - life * 1.1) * 26.0) * smoothstep(0.26, 0.0, abs(r - life * 1.1)) * (1.0 - life);
-    return r > 0.001 ? d / r * ring * 0.4 : vec2(0.0);
-  }
+  ${RIPPLES_GLSL}
 
   // A trail of light under the moon or sun: as wide as the sea is rough, stretched toward you, and
   // made of the separate ripples that happen to be tilted the right way.
@@ -86,7 +80,7 @@ const fragmentShader = /* glsl */ `
     vec4 r2 = texture2D(uSeaMap, mat2(0.8, -0.6, 0.6, 0.8) * p / 4.1 + uTime * vec2(-0.021, 0.027));
     vec3 wave = waveSlope(vRest, uSea * mix(0.03, 1.0, open), uTime, pixel);
     vec2 ripple = ((r1.rg - 0.502) * 0.5 + (r2.rg - 0.502) * 0.42) * (0.3 + uSea * 0.55) * mix(0.55, 1.0, open);
-    if (uRain > 0.02) ripple += rainRings(p) * uRain * (1.0 - smoothstep(10.0, 70.0, dist));
+    if (uRain > 0.02) ripple += dripRings(p, uRain * uRain, pixel * 0.5, uTime, 2) * 0.4 * (1.0 - smoothstep(14.0, 36.0, dist));
     vec2 slope = wave.xy + ripple;
     // Far off, ripples blur into a rougher but flatter mirror.
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -207,7 +201,7 @@ export default function Water({ detail }) {
   const uniforms = useMemo(() => {
     const { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uFogNear, uFogFar } = world
     return {
-      uCenter: { value: new THREE.Vector2() }, uSea: { value: 0.5 }, uBoat: boatCut, uLand: coverUniforms.uLand, ...seaUniforms,
+      uCenter: { value: new THREE.Vector2() }, uSea: { value: 0.5 }, uBoat: boatCut, uLand: coverUniforms.uLand, ...rainUniforms, ...seaUniforms,
       uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uFogNear, uFogFar,
     }
   }, [])

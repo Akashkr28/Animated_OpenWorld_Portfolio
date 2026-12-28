@@ -1,5 +1,6 @@
 import { summit, updateSummit } from './summit'
 import * as THREE from 'three'
+import { rainUniforms } from './rain'
 import { world } from './uniforms'
 import { camera } from '../player/playerState'
 import { arrival } from '../Arrival'
@@ -81,7 +82,7 @@ export const env = {
   timeTarget: null,
   weather: 'clear',
   weatherTimer: 60,
-  cloud: 0.12, rain: 0, wind: 0.22, fog: 0, wet: 0,
+  cloud: 0.12, rain: 0, wind: 0.22, fog: 0, wet: 0, pool: 0,
   night: 0, dark: 0, flash: 0, rainbow: 0, bolt: 0,
   windAngle: 0.65,
   gale: 0, // a storm in winter
@@ -196,7 +197,13 @@ export function updateEnvironment(dt) {
   env.night = night
   env.dark = Math.max(night, env.cloud * env.rain * 0.8)
   env.gale = env.seasonMix.winter * THREE.MathUtils.smoothstep(env.rain, 0.62, 0.95)
-  env.wet += ((env.rain > 0.08 ? 1 - env.seasonMix.winter : 0) - env.wet) * (1 - Math.exp(-dt * (env.rain > 0.08 ? 0.5 : 0.07)))
+  // Everything is wet through after about twelve seconds of rain, sooner in a storm, and takes a minute or two to dry.
+  // Puddles take longer both ways, and a storm fills them higher.
+  const falling = env.rain * (1 - env.seasonMix.winter), raining = falling > 0.08
+  env.wet += ((raining ? 1 : 0) - env.wet) * (1 - Math.exp(-dt * (raining ? 0.13 + falling * 0.13 : 0.03)))
+  const fills = raining ? 0.3 + falling * 0.7 : 0
+  env.pool += THREE.MathUtils.clamp(fills - env.pool, -dt / 100, (dt * (0.4 + falling * 0.6)) / 22)
+  rainUniforms.uPool.value = env.pool
 
   const t = world.uTime.value
   const gusting = 1 + Math.sin(t * 0.23) * 0.3 + Math.sin(t * 0.71 + 1) * 0.18

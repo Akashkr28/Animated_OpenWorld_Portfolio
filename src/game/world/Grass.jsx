@@ -67,12 +67,12 @@ function buildMaterial(robot, reach) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide })
   material.customProgramCacheKey = () => 'grass'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRobot: robot, uReach: { value: reach }, uSpring: world.uSpring, uAutumn: world.uAutumn, uSummer: world.uSummer, uSnow: world.uSnow, ...lampUniforms })
+    Object.assign(shader.uniforms, { uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uRobot: robot, uReach: { value: reach }, uSpring: world.uSpring, uAutumn: world.uAutumn, uSummer: world.uSummer, uSnow: world.uSnow, uRain: world.uRain, uWet: world.uWet, ...lampUniforms })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aTip, aPhase, aHead;
         attribute vec4 aRoot, aTint;
-        uniform float uTime, uWind, uReach, uSpring, uSummer, uAutumn, uSnow;
+        uniform float uTime, uWind, uReach, uSpring, uSummer, uAutumn, uSnow, uRain, uWet;
         uniform vec2 uWindDir;
         uniform vec3 uRobot;
         varying vec3 vGrass, vLamp, vBlade;
@@ -105,6 +105,16 @@ function buildMaterial(robot, reach) {
         float flutter = sin(uTime * 6.5 + aPhase * 23.0 + aTip * 3.0) * gust * 0.07;
         vec2 bend = uWindDir * (gust * 0.6 + idle + flutter);
 
+        // In the rain it leans with the wind under its own wet weight, and each clump jumps when a drop hits it: a knock
+        // one way or another, then a quick shiver as it springs back.
+        float falls = uRain * (1.0 - uSnow);
+        if (falls > 0.02) {
+          float beat = uTime * (1.1 + aRoot.x * 0.0 + fract(aRoot.x * 3.7) * 0.9) + fract(aRoot.z * 5.1) * 9.0, turn_ = floor(beat), since = fract(beat);
+          vec2 hit = fract(sin(vec2(dot(aRoot.xz, vec2(12.99, 78.23)) + turn_ * 3.1, dot(aRoot.xz, vec2(39.34, 11.13)) + turn_ * 5.7)) * 43758.5453);
+          float knock = step(hit.y, falls * falls * 0.95) * exp(-since * 9.0) * cos(since * 34.0) * step(abs(aPhase - hit.x), 0.42);
+          bend += vec2(cos(hit.x * 6.283), sin(hit.x * 6.283)) * knock * 0.75 + uWindDir * falls * (0.1 + uWind * 0.22);
+        }
+
         // Blades part around the robot.
         float push = 1.0 - smoothstep(0.25, 1.6, near);
         bend += away / max(near, 0.001) * push * 0.85;
@@ -135,6 +145,8 @@ function buildMaterial(robot, reach) {
         vGrass = mix(vGrass, mix(vec3(0.62, 0.55, 0.25), vec3(0.75, 0.52, 0.2), aTip) * (0.55 + light), uAutumn * 0.85);
         // Winter leaves dead stems, white with frost from the tip down.
         vGrass = mix(vGrass, mix(vec3(0.34, 0.31, 0.25), vec3(0.8, 0.85, 0.92), 0.25 + aTip * 0.75), uSnow * 0.94);
+        // Wet blades are deeper and catch more light along their tips.
+        vGrass *= mix(1.0, mix(0.74, 0.96, aTip), uWet * (1.0 - uSnow));
         // Each drift is mostly one colour, with strays from the others.
         float drift_ = fract(sin(floor(aRoot.x * 0.13) * 12.9 + floor(aRoot.z * 0.13) * 78.2) * 43758.5), stray = fract(aRoot.z * 5.3);
         float hue = fract(drift_ + (stray > 0.75 ? stray : 0.0));

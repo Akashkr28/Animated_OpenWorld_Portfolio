@@ -6,6 +6,7 @@ import { env } from './environment'
 import { LIP, RIVER } from './layout'
 import { SKY_GLSL, world } from './uniforms'
 import { coverUniforms, LAND_GLSL } from './snowCover'
+import { rainUniforms, RIPPLES_GLSL } from './rain'
 import { snowMap, surfaces } from './textures'
 import { decksGLSL } from '../zones/bridges/frame'
 import { LAMPS_GLSL, ROCKS_GLSL, seaUniforms } from './seaMaps'
@@ -42,6 +43,7 @@ const fragmentShader = /* glsl */ `
   ${ROCKS_GLSL}
   ${decksGLSL(['river'])}
   ${LAMPS_GLSL}
+  ${RIPPLES_GLSL}
 
   // One size of rounded stones lying loose on whatever is under them. Returns colour, and in w how much
   // of this spot a stone covers. dip darkens the gaps where they sit.
@@ -108,7 +110,7 @@ const fragmentShader = /* glsl */ `
     }
     // Back from flow to island directions.
     vec3 nrm = normalize(vec3(-(side * slope.x + way * slope.y).x, 1.0, -(side * slope.x + way * slope.y).y));
-    if (uRain > 0.02) nrm = normalize(nrm + vec3(noise(p * 9.0 + uTime * 5.0) - 0.5, 0.0, noise(p * 9.0 - uTime * 5.0) - 0.5) * 0.3 * uRain * near);
+    if (uRain > 0.02 && uSnow < 0.5) { vec2 rings = dripRings(p, uRain * uRain, dist * 0.0015, uTime, 2) * 0.4 * near; nrm = normalize(nrm + vec3(rings.x, 0.0, rings.y)); }
 
     // Stones first, seen through the water: the view bends at the surface and the ripples shake it.
     float deep = 0.12 + 0.95 * (1.0 - min(a * a, 1.0)) + pool * 0.8;
@@ -272,7 +274,7 @@ export default function River() {
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts])
   const uniforms = useMemo(() => {
     const { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uSnow, uFogNear, uFogFar } = world
-    return { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uSnow, uFogNear, uFogFar, ...seaUniforms, ...surfaces, uLand: coverUniforms.uLand }
+    return { uTop, uHorizon, uSunColor, uSunDir, uMoonDir, uNight, uCloud, uFlash, uTime, uRain, uSnow, uFogNear, uFogFar, ...rainUniforms, ...seaUniforms, ...surfaces, uLand: coverUniforms.uLand }
   }, [])
   useFrame(() => { ice.current.visible = env.seasonMix.winter > 0.02 })
   return (

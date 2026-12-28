@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
@@ -6,6 +6,7 @@ import SharedShader from './SharedShader'
 import { env } from './environment'
 import { HOUSE } from './layout'
 import { heightAt, mulberry32 } from './heightfield'
+import { snowMap } from './textures'
 import { world } from './uniforms'
 import { player } from '../player/playerState'
 import { PORCH_ROOF, ROOF } from '../zones/cabin/cabin'
@@ -29,7 +30,7 @@ const SHELTER = /* glsl */ `
 function Rain({ count }) {
   const mesh = useRef()
   const uniforms = useMemo(() => ({
-    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uBlown: world.uBlown,
+    uTime: world.uTime, uRain: world.uRain, uWind: world.uWind, uWindDir: world.uWindDir, uCenter: { value: new THREE.Vector3() }, uNight: world.uNight, uBlown: world.uBlown, uHorizon: world.uHorizon,
   }), [])
   const geometry = useMemo(() => {
     const rand = mulberry32(3)
@@ -56,11 +57,11 @@ function Rain({ count }) {
     // In winter the same weather falls as snow instead.
     const rain = env.rain * (1 - env.seasonMix.winter)
     mesh.current.visible = rain > 0.01
-    geometry.setDrawRange(0, Math.floor(count * 6 * Math.min(1, rain * 1.25)))
+    geometry.setDrawRange(0, Math.floor(count * Math.min(1, rain ** 1.5 * 1.05)) * 6)
   })
 
   return (
-    <mesh ref={mesh} geometry={geometry} frustumCulled={false}>
+    <mesh ref={mesh} geometry={geometry} frustumCulled={false} layers={NOT_REFLECTED}>
       <SharedShader
         transparent depthWrite={false} side={THREE.DoubleSide} uniforms={uniforms}
         vertexShader={/* glsl */ `
@@ -71,13 +72,18 @@ function Rain({ count }) {
           attribute vec2 aCorner;
           varying float vTail, vSide, vFade;
           ${SHELTER}
+          varying float vNear;
           void main() {
-            const float box = ${RAIN_BOX.toFixed(1)};
-            float fall = 25.0 + aSeed.z * 9.0;
+            // Two of the three depths: every sixth drop is a thin quick streak right by the camera, and the rest fill the
+            // space round the visitor. The third is the haze below.
+            vNear = step(fract(aSeed.x * 6.0 + aSeed.z * 13.7), 0.16);
+            float box = mix(${RAIN_BOX.toFixed(1)}, 10.0, vNear);
+            vec3 middle = mix(uCenter + vec3(0.0, 10.0, 0.0), cameraPosition, vNear);
+            float fall = (25.0 + aSeed.z * 9.0) * mix(1.0, 1.18, vNear);
             vec3 velocity = vec3(uWindDir.x * uWind * ${SLANT.toFixed(1)}, -fall, uWindDir.y * uWind * ${SLANT.toFixed(1)});
             vec3 p = aSeed * box + vec3(uBlown.x * ${SLANT.toFixed(1)}, -fall * uTime, uBlown.y * ${SLANT.toFixed(1)});
-            // Wraps every drop into a box that travels with the player.
-            p = mod(p - uCenter, box) - box * 0.5 + uCenter + vec3(0.0, 10.0, 0.0);
+            // Wraps every drop into a box that travels with whoever it's round.
+            p = mod(p - middle, box) - box * 0.5 + middle;
 
             // The roof keeps the rain out of the house.
             if (sheltered(p) > 0.5) {
@@ -88,28 +94,74 @@ function Rain({ count }) {
 
             // A thin ribbon between head and tail, widened in screen space.
             vec4 head = projectionMatrix * viewMatrix * vec4(p, 1.0);
-            vec4 tail = projectionMatrix * viewMatrix * vec4(p - velocity * (0.014 + aSeed.x * 0.009), 1.0);
+            vec4 tail = projectionMatrix * viewMatrix * vec4(p - velocity * mix(0.013 + aSeed.x * 0.008, 0.0105, vNear), 1.0);
             vec2 dir = normalize(tail.xy / max(tail.w, 0.01) - head.xy / max(head.w, 0.01) + 0.0001);
             vec4 at = mix(head, tail, aCorner.y);
             // A few millimetres wide, but never thinner than the screen can draw. It fades instead.
-            float wide = max(0.0045, 0.0011 * at.w);
+            float wide = max(mix(0.0042, 0.0018, vNear), 0.0014 * at.w);
             at.xy += vec2(-dir.y, dir.x * 1.6) * aCorner.x * wide;
             vTail = aCorner.y;
             vSide = aCorner.x;
-            vFade = smoothstep(1.2, 4.0, head.w) * (1.0 - smoothstep(15.0, 25.0, head.w) * 0.75) * (0.55 + aSeed.y * 0.45);
+            vFade = mix(smoothstep(3.0, 6.0, head.w) * (1.0 - smoothstep(15.0, 25.0, head.w) * 0.75), smoothstep(0.7, 1.6, head.w) * (1.0 - smoothstep(4.0, 5.2, head.w)) * 0.5, vNear) * (0.45 + aSeed.y * 0.55);
             gl_Position = at;
           }`}
         fragmentShader={/* glsl */ `
           uniform float uRain, uNight;
+          uniform vec3 uHorizon;
           varying float vTail, vSide, vFade;
           void main() {
-            // Water, not wire: clear at the edges and both ends, and never more than a third solid.
+            // Water, not wire: clear at the edges and both ends, never more than a third solid, and the colour of the sky
+            // behind it rather than white.
             float shape = (1.0 - vSide * vSide) * smoothstep(0.0, 0.18, vTail) * (1.0 - vTail * vTail);
-            gl_FragColor = vec4(vec3(0.74, 0.8, 0.88) * (1.0 - uNight * 0.45), shape * vFade * 0.5 * min(uRain * 1.7, 1.0));
+            gl_FragColor = vec4(mix(uHorizon, vec3(0.86, 0.9, 0.95), 0.42 - uNight * 0.2), shape * vFade * 0.42 * min(uRain * 1.7, 1.0));
+            #include <colorspace_fragment>
           }`}
       />
     </mesh>
   )
+}
+
+// The far rain: too distant to see as drops, so it's two soft curtains hung round the visitor, streaked along the
+// way the rain is falling and breathing in slow bands. Trees nearer than each one stand in front of it.
+const CURTAINS = [[19, 0.17], [34, 0.3]]
+function RainHaze() {
+  const group = useRef()
+  const parts = useMemo(() => CURTAINS.map(([radius, strength]) => {
+    const g = new THREE.CylinderGeometry(radius, radius, 34, 48, 1, true).translate(0, 11, 0)
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.BackSide,
+      uniforms: { ...snowMap, uTime: world.uTime, uWind: world.uWind, uWindDir: world.uWindDir, uHorizon: world.uHorizon, uRain: { value: 0 }, uStrength: { value: strength } },
+      vertexShader: 'varying vec3 vAt;\nvoid main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uSnowMap;
+        uniform float uTime, uWind, uRain, uStrength;
+        uniform vec2 uWindDir;
+        uniform vec3 uHorizon;
+        varying vec3 vAt;
+        void main() {
+          vec2 out_ = normalize(vAt.xz), along = vec2(-out_.y, out_.x);
+          float turn = atan(vAt.z, vAt.x), round_ = turn / 6.28318 * ${(radius * 2 * Math.PI).toFixed(2)};
+          // Leaning just as the drops do, seen from here.
+          float lean = dot(uWindDir, along) * uWind * ${(SLANT / 29).toFixed(3)}, x = round_ + vAt.y * lean;
+          vec2 fall = vec2(0.0, uTime * 25.0);
+          float fine = texture2D(uSnowMap, vec2(x * 0.55, (vAt.y + fall.y) * 0.013)).b * 0.6 + texture2D(uSnowMap, vec2(x * 1.27 + 0.4, (vAt.y + fall.y * 1.15) * 0.02)).b * 0.4;
+          float band = texture2D(uSnowMap, vec2(x * 0.021 + uTime * 0.013, 0.3)).b * 0.7 + texture2D(uSnowMap, vec2(x * 0.055 - uTime * 0.02, 0.7)).b * 0.3;
+          float seam = smoothstep(3.1416, 3.0, abs(turn));
+          float a = (0.35 + 0.9 * smoothstep(0.38, 0.62, fine)) * smoothstep(0.2, 0.62, band) * uStrength * uRain * smoothstep(-6.0, -1.0, vAt.y) * smoothstep(27.0, 11.0, vAt.y) * mix(0.55, 1.0, seam);
+          gl_FragColor = vec4(uHorizon * 1.06, a);
+          #include <colorspace_fragment>
+        }`,
+    })
+    return { g, m }
+  }), [])
+  useEffect(() => () => parts.forEach(({ g, m }) => { g.dispose(); m.dispose() }), [parts])
+  useFrame(({ camera }) => {
+    const rain = env.rain * (1 - env.seasonMix.winter)
+    group.current.visible = rain > 0.02 && !player.indoors
+    group.current.position.set(camera.position.x, player.position.y, camera.position.z)
+    for (const { m } of parts) m.uniforms.uRain.value = rain
+  })
+  return <group ref={group}>{parts.map(({ g, m }, i) => <mesh key={i} geometry={g} material={m} frustumCulled={false} renderOrder={3 - i} layers={NOT_REFLECTED} />)}</group>
 }
 
 // Flakes drifting down around the player. Light all winter, heavy when it would rain. Most are tiny
@@ -434,7 +486,7 @@ function Fireflies({ count = 640 }) {
     }
   })
   return (
-    <points ref={points} geometry={geometry} frustumCulled={false}>
+    <points ref={points} layers={NOT_REFLECTED} geometry={geometry} frustumCulled={false}>
       <SharedShader
         transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uniforms}
         vertexShader={/* glsl */ `
@@ -464,6 +516,7 @@ function Fireflies({ count = 640 }) {
 export default function Weather({ detail }) {
   return (
     <>
+      <RainHaze />
       <Rain count={detail ? 9000 : 3600} />
       <Snow count={detail ? 8000 : 3000} />
       <Blizzard count={detail ? 9000 : 3200} />

@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep, WALKWAYS } from './heightfield'
 import { addSeasonal, addSway } from './uniforms'
 import FallingLeaves from './FallingLeaves'
+import Splashes from './Splashes'
 import SeasonLife from './SeasonLife'
 import { buildTrees } from './trees'
 import { buildPines, pineGirth } from './pines'
@@ -198,6 +199,7 @@ export default function Scatter({ dense }) {
       <Forest species={kit.palm} items={data.palms} />
       <FallingLeaves blossoms={data.blossoms} oaks={data.oaks} dense={dense} />
       {rockGeometries.map((geometry, i) => <Rocks key={i} geometry={geometry} items={stones.filter((r, k) => (r.shape ?? k % 3) === i)} />)}
+      <Splashes rocks={stones} />
       <SeasonLife blossoms={data.blossoms} oaks={data.oaks} pines={data.pines} dense={dense} />
       <Instances geometry={geo.tuft} items={data.tufts} sway={0.42} castShadow={false} />
     </>

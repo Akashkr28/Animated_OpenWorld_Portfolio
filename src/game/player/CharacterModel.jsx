@@ -9,6 +9,7 @@ import { arrival } from '../Arrival'
 import { env } from '../world/environment'
 import { life } from '../zones/cabin/life'
 import { HOUSE } from '../world/layout'
+import { dryUnder } from '../world/rain'
 import { heightAt } from '../world/heightfield'
 import { NOT_REFLECTED } from '../world/mirror'
 import { prefersReducedMotion } from '../../lib/device'
@@ -60,7 +61,7 @@ export default function CharacterModel() {
     if (arrival.active) skin.uInside.value.add(arrival.offset)
     skin.uFill.value = env.dark * (player.indoors ? 0 : 0.11)
     // Rain wets him quickly and he dries slowly, sooner by the stove.
-    const rained = player.indoors ? 0 : Math.min(1, env.rain * 1.5) * (1 - env.seasonMix.winter), { uBeads, uChill } = skin
+    const rained = player.indoors || dryUnder(player.position.x, player.position.z) ? 0 : Math.min(1, env.rain * 1.5) * (1 - env.seasonMix.winter), { uBeads, uChill } = skin
     uBeads.value += (rained - uBeads.value) * (1 - Math.exp(-dt * (rained > uBeads.value ? 0.6 : player.indoors ? 0.3 : 0.09)))
     uChill.value += ((player.indoors ? 0 : env.seasonMix.winter) - uChill.value) * (1 - Math.exp(-dt * 0.35))
     // Runs after the clips: asleep, his eyes stay shut.

@@ -76,7 +76,7 @@ cliffMaterial.onBeforeCompile = (shader) => {
       lean3.y += line_ * 0.5 * sign(fract(bed) - 0.5);
       soaked = max(soakedAt(vOn) - (rough_.y - 0.4) * 0.7, 0.0);
       soaked = smoothstep(0.15, 0.7, soaked);
-      diffuseColor.rgb *= mix(1.0, 0.42, max(soaked, uWet * 0.5));
+      diffuseColor.rgb *= mix(1.0, 0.42, max(soaked, uWet * 0.85 * (1.0 - uSnow)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.075, 0.03), soaked * smoothstep(0.5, 0.75, rough_.x) * 0.35 * (1.0 - uSnow)); // moss in the spray
       float crumbs = texture2D(uSnowMap, vOn.xz / 0.8).b;
       lying = smoothstep(0.5, 0.72, faces.y + (crumbs - 0.45) * 0.45);
@@ -85,7 +85,7 @@ cliffMaterial.onBeforeCompile = (shader) => {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.8, 0.9), lying);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize((viewMatrix * vec4(normalize(faces + lean3 * (1.0 - lying * 0.8)), 0.0)).xyz);
-      roughnessFactor = mix(mix(0.9, 0.24, max(soaked, uWet * 0.6)), 0.7, lying);`)
+      roughnessFactor = mix(mix(0.9, 0.24, max(soaked, uWet * 0.8 * (1.0 - uSnow))), 0.7, lying);`)
     .replace('#include <opaque_fragment>', `
       vec3 warm = campLight(vOn, faces);
       outgoingLight = outgoingLight * mix(0.7, 1.0, shut) + diffuseColor.rgb * warm;

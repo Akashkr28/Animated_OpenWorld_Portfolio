@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { arrival } from '../Arrival'
 import { heightAt, waterLevelAt } from '../world/heightfield'
+import { rainUniforms } from '../world/rain'
 import { NOT_REFLECTED } from '../world/mirror'
 import { player } from './playerState'
 import { flames, jetUniforms, sparks, thrust } from './thrust'
@@ -38,6 +39,7 @@ export default function Thrusters({ scene }) {
     thrust.floor = Math.max(heightAt(now.x, now.z), waterLevelAt(now.x, now.z), Math.min(player.position.y, now.y)) + player.raise
     if (player.anim === 'jump') thrust.floor = Math.max(heightAt(now.x, now.z), waterLevelAt(now.x, now.z)) + player.raise
 
+    rainUniforms.uHim.value.set(now.x, now.y + player.raise, now.z, player.indoors ? 0 : thrust.power * (1 - THREE.MathUtils.smoothstep(now.y - heightAt(now.x, now.z), 0.4, 1.6)))
     jetUniforms.uPower.value = thrust.power
     jetUniforms.uFloor.value = thrust.floor
     jetUniforms.uDrag.value.copy(moving).multiplyScalar(-0.055)

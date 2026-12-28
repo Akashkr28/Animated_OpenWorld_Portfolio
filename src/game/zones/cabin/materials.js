@@ -176,7 +176,18 @@ const SURFACE = {
         soaking = soaked;
       }
       #endif
-      surfRough = mix(surfRough, 0.35, uWet * 0.5 * (1.0 - uSnow));
+      // Rain soaks what it can reach: darker and shinier, wood most of all, and the more a face looks up. Not the porch or
+      // what's under it, nor high on the walls beneath the eaves.
+      float reached = uWet * (1.0 - uSnow);
+      if (reached > 0.01) {
+        vec3 a_ = abs(vAt);
+        bool porch_ = vAt.x > ${f(W / 2 - 0.1)} && vAt.x < ${f(W / 2 + 1.95)} && a_.z < 1.95 && vAt.y < 2.6 + max(0.0, 2.02 - a_.z) * 0.42;
+        bool wall_ = a_.x < ${f(W / 2 + 0.3)} && a_.z < ${f(D / 2 + 0.3)} && vAt.y > 1.0 && vAt.y < 3.0;
+        reached *= porch_ ? 0.0 : wall_ ? 0.25 : 1.0;
+        float soaks = layer == 3.0 ? 0.15 : layer == 2.0 ? 0.8 : 1.0 - paint * 0.55;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.48, 0.47), reached * soaks);
+        surfRough = mix(surfRough, 0.2, reached * 0.8);
+      }
       surfFrost = uSnow * (1.0 - soaking) * (layer == 3.0 ? 0.08 : shingle ? 0.35 + 0.65 * smoothstep(0.55, 1.0, vInfo.y) : 0.3) * smoothstep(0.75, 1.35, light + vInfo.y * 0.3);
     }`,
   normal: /* glsl */ `

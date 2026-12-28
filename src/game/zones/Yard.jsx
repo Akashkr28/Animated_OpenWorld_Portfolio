@@ -40,7 +40,7 @@ export const rockGeometries = [boulder(3), boulder(14), boulder(27)]
 export const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8c867c', roughness: 0.9 })
 rockMaterial.customProgramCacheKey = () => 'boulder'
 rockMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, surfaces, campfire, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow })
+  Object.assign(shader.uniforms, surfaces, campfire, { uSpring: world.uSpring, uAutumn: world.uAutumn, uSnow: world.uSnow, uWet: world.uWet })
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying vec3 vRock, vRockN;\nvarying float vSea, vLevel;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -57,6 +57,7 @@ rockMaterial.onBeforeCompile = (shader) => {
       uniform highp sampler2DArray uSurfColor, uSurfDetail;
       varying vec3 vRock, vRockN;
       varying float vSea, vLevel;
+      uniform float uWet;
       vec3 stoneData;
       ${SEASON_GLSL}
       ${CAMP_GLSL}`)
@@ -78,6 +79,9 @@ rockMaterial.onBeforeCompile = (shader) => {
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.31, 0.34), splashed);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.07, 0.03), vSea * (1.0 - smoothstep(-0.02, 0.13, seaY)) * 0.6);
       roughnessFactor = mix(roughnessFactor, 0.22, splashed);
+      float rained = uWet * (1.0 - uSnow) * smoothstep(-0.5, 0.4, rockUp.y);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.52, 0.51, 0.5), rained);
+      roughnessFactor = mix(roughnessFactor, 0.27, rained * 0.85);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.83, 0.92), ledge * 0.95);`)
 }
 
