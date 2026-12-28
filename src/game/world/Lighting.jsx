@@ -7,9 +7,10 @@ import { env, updateEnvironment } from './environment'
 import { flicker, LAMPS } from './lamps'
 import { camera, player } from '../player/playerState'
 import { arrival } from '../Arrival'
+import { thrust } from '../player/thrust'
 import { prefersReducedMotion } from '../../lib/device'
 
-const THRUST = 2.1 // the jets' glow on the ground
+const THRUST = 1.15 // the jets' glow on the ground
 const INDOOR_LAMP = 5
 
 const SHADOW_REACH = 38 // metres of shadow around the player, each way
@@ -108,10 +109,11 @@ export default function Lighting({ shadows, skyLight }) {
       jets.intensity = env.dark * INDOOR_LAMP
     } else {
       const flutter = 1 + Math.sin(world.uTime.value * 23) * 0.05 + Math.sin(world.uTime.value * 37) * 0.04
-      jets.position.set(at.x, at.y + arrival.offset.y + player.raise + 0.5, at.z)
+      // From well up inside him: near the ground it would burn a white spot there and light him from below.
+      jets.position.set(at.x, at.y + arrival.offset.y + player.raise + 0.85, at.z)
       jets.color.copy(JET)
-      jets.distance = 7
-      jets.intensity = player.sleeping ? 0 : THRUST * flutter * (0.12 + env.dark * 0.88) * (1 + Math.min(1, player.speed / 7) * 0.5)
+      jets.distance = 4.6
+      jets.intensity = player.sleeping ? 0 : THRUST * flutter * (0.1 + env.dark * 0.9) * (0.55 + thrust.power * 0.45)
     }
   })
 

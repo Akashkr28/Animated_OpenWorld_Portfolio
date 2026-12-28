@@ -7,6 +7,7 @@ import { env } from './environment'
 import { AO_GLSL, Occlusion } from './occlusion'
 import { heightAt } from './heightfield'
 import { player } from '../player/playerState'
+import { thrust } from '../player/thrust'
 import { summit } from './summit'
 import { world } from './uniforms'
 
@@ -221,6 +222,30 @@ class MistEffect extends Effect {
   }
 }
 
+// Hot air under the robot's jets bends the view through it: a small patch of the finished frame, wavering.
+const SHIMMER = /* glsl */ `
+  uniform vec4 uHeat; // where on screen, how big, how strong
+  void mainUv(inout vec2 uv) {
+    if (uHeat.w < 0.01) return;
+    vec2 d = (uv - uHeat.xy) * vec2(aspect, 1.0) / uHeat.z;
+    float m = (1.0 - smoothstep(0.25, 1.0, length(d * vec2(1.25, 0.85)))) * uHeat.w;
+    if (m <= 0.0) return;
+    vec2 sway = vec2(sin(d.y * 17.0 + time * 11.0 + sin(d.x * 9.0 + time * 3.0) * 1.6), sin(d.x * 13.0 - time * 7.0 + d.y * 6.0) * 0.6);
+    uv += sway * m * uHeat.z * 0.014 / vec2(aspect, 1.0);
+  }
+`
+const heatAt = new THREE.Vector3()
+class ShimmerEffect extends Effect {
+  constructor() { super('Shimmer', SHIMMER, { uniforms: new Map([['uHeat', new THREE.Uniform(new THREE.Vector4())]]) }) }
+
+  follow(camera) {
+    const u = this.uniforms.get('uHeat').value, far = heatAt.copy(thrust.nozzle).setY(thrust.nozzle.y - 0.24).distanceTo(camera.position)
+    heatAt.project(camera)
+    const size = (0.34 * camera.projectionMatrix.elements[5]) / Math.max(far, 0.5) / 2
+    u.set(heatAt.x / 2 + 0.5, heatAt.y / 2 + 0.5, size, heatAt.z < 1 ? Math.min(1, thrust.power * 0.75) * (1 - THREE.MathUtils.smoothstep(far, 9, 16)) : 0)
+  }
+}
+
 const SHARP_ENOUGH = 3.2e6 // pixels: past this, edges are fine without extra smoothing
 
 // Film-like light handling for the whole island. Phones and low quality skip the glow and the
@@ -228,16 +253,19 @@ const SHARP_ENOUGH = 3.2e6 // pixels: past this, edges are fine without extra sm
 export default function PostEffects({ rich }) {
   const grade = useMemo(() => new GradeEffect(), [])
   const mist = useMemo(() => new MistEffect(), [])
+  const shimmer = useMemo(() => new ShimmerEffect(), [])
   const pixels = useThree((s) => s.size.width * s.size.height * s.viewport.dpr ** 2)
 
   useFrame(({ camera }) => {
     const time = env.solar
     grade.follow(time, Math.max(env.cloud * env.rain * (1 - env.seasonMix.winter * 0.6), env.fog * 0.4))
     mist.follow(camera, time, rich)
+    shimmer.follow(camera)
   })
 
   return (
     <EffectComposer multisampling={rich && pixels < SHARP_ENOUGH ? 4 : 0} frameBufferType={THREE.HalfFloatType}>
+      <primitive object={shimmer} />
       <primitive object={mist} />
       {rich ? <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.34} radius={0.62} /> : <></>}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

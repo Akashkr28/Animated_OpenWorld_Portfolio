@@ -110,6 +110,9 @@ Good to know:
   `lastingSnow` in code. `loftyDepth` in `snowCover.js` is where the wind has stripped it, and has a twin in `fullCover`.
 - Gusts up there come from `world/summit.js`: the flag, the sound and the blowing snow all follow `summit.gust`.
 - A path marked `late` in `PATHS` doesn't move trees or boulders. An ordinary new path reshuffles the whole island's.
+- The robot is made by `npm run build:character`. Never edit the `.glb` by hand. His paint, seams, wear and raindrops are in `player/paint.js`, and wear only
+  shows where the script's `wear` option (saved in the colour's alpha) allows it. `player/motion.js` lays springs over his clips, so change the lean, arms and head there.
+- Flames, sparks, shimmer and the light on the ground all follow `thrust.power` in `player/thrust.js`.
 - Palms grow on the small island only, and pines never do (`onIslet` in `Scatter.jsx`).
 - Snow under about 10 cm glows blue in the `snow` material. On something small, scale up `thick` as `stoneCap` does.
 - A storm crest passes just under the pier's deck. Raising the waves puts the sea through the planks.
