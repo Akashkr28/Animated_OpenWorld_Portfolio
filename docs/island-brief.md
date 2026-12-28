@@ -42,6 +42,7 @@ The arrival plays once a day per browser, any key or tap skips it, and it never 
 | **Welcome Plaza** | Arrival, greeting and controls | Paved rings, lanterns, the welcome sign and the guestbook board |
 | **About Me** | Who I am | A small house to walk into, with a laptop, a bookshelf of skills, a framed certificate and a bed that sleeps until morning |
 | **Projects Gallery** | My work | A floating screen above each pedestal shows the project's real screenshot and turns to face the visitor |
+| **Kaanha Travels** | My major client project | A roadside travel office with a car, a tempo traveller, a signpost and a robot guide to talk to |
 | **Journey Path** | My story | Seven stones along a winding trail, each unrolling a parchment scroll as you pass |
 | **Contact Tower** | Getting in touch | A lit tower and a mailbox that opens the contact form |
 | **Find me online** | My profiles | LinkedIn, GitHub, email and resume, each carved as a stone monument; pressing E opens the link |
@@ -104,7 +105,7 @@ The interface should feel like a carefully made game HUD, never a website pasted
 
 ## 10. Content
 
-- **Projects:** CheckGrid (a real-time grid of 1 million checkboxes), D.I.K.S.H.A (a voice AI assistant portfolio page), Tour & Travel Billing (a staff billing app for a travel company) and Shopfloor Sentinel (a cyber health dashboard for factories).
+- **Projects:** Kaanha Tours and Travels (a live website and billing system for a car hire and tour company in Jamshedpur, with its own zone), CheckGrid (a real-time grid of 1 million checkboxes), D.I.K.S.H.A (a voice AI assistant portfolio page) and Shopfloor Sentinel (a cyber health dashboard for factories).
 - **Journey:** commerce and finance studies, accounting work at Phoenix Engineers, full-stack training, freelance projects, the MCA, hackathons and what I'm working towards now.
 - **Contact:** a contact form that sends straight to my inbox, plus email, LinkedIn, GitHub and a downloadable resume.
 

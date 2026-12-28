@@ -59,18 +59,23 @@ const DROPS = /* glsl */ `
     return normalize(max(abs(det), 1e-9) * n - slope);
   }`
 
-export function paintRobot(standard) {
+// `body` and `trim` repaint what's teal and what's coral on the visitor's own robot, for anyone else built like him.
+// `vehicle` is for anything else in the same paint: no seams, no jets, and its own weather. There an alpha of 1 marks rubber.
+export function paintRobot(standard, { body, trim, vehicle } = {}) {
+  const dye = { uBody: { value: new THREE.Color(body ?? '#ffffff') }, uTrim: { value: new THREE.Color(trim ?? '#ffffff') }, uDyed: { value: new THREE.Vector2(body ? 1 : 0, trim ? 1 : 0) } }
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.08, clearcoat: 0.75, clearcoatRoughness: 0.1 })
-  m.name = standard.name
+  m.name = standard?.name ?? 'shell'
+  if (vehicle) m.defines = { ...m.defines, VEHICLE: '' }
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, skin, mirror, scratchMap, snowMap, campfire, jetUniforms)
+    Object.assign(shader.uniforms, skin, mirror, scratchMap, snowMap, campfire, jetUniforms, dye, vehicle)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${REST}\nflat varying float vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${REST_AT}\nvPart = 0.0;\n#ifdef USE_SKINNING\nvPart = skinIndex.x;\n#endif`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec4 uPorch;
-        uniform vec3 uInside;
+        uniform vec3 uInside, uBody, uTrim;
+        uniform vec2 uDyed;
         uniform float uFill, uChill, uPower, uNight;
         uniform sampler2D uScratches;
         varying vec3 vRest, vRestN;
@@ -93,12 +98,18 @@ export function paintRobot(standard) {
           return d;
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float rub = vColor.a, light0 = min(vColor.r, min(vColor.g, vColor.b)), pixel = length(fwidth(vRest));
+        float rubber = 0.0, rub = vColor.a, light0 = min(vColor.r, min(vColor.g, vColor.b)), pixel = length(fwidth(vRest));
         vec3 side = abs(vRestN);
         vec2 on = side.x > side.y && side.x > side.z ? vRest.zy : side.y > side.z ? vRest.xz : vRest.xy;
         float upright = side.y > max(side.x, side.z) ? 0.0 : 1.0;
+        float teal = step(vColor.r * 3.0, vColor.g) * step(0.12, vColor.g), coral = step(vColor.g * 3.0, vColor.r) * step(0.5, vColor.r);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uBody * smoothstep(0.0, 0.37, vColor.g), teal * uDyed.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, coral * uDyed.y);
         steel = 1.0 - smoothstep(0.1, 0.16, max(vColor.r, max(vColor.g, vColor.b))); // joints and nozzles are bare dark metal
         // Paint is never perfectly even, but you have to look for it.
+        #ifdef VEHICLE
+          rubber = step(0.95, rub); rub *= 1.0 - rubber; steel = 0.0; light0 = 0.0;
+        #endif
         float cloud = texture2D(uSnowMap, on * 0.9).b, grit = texture2D(uSnowMap, on * 5.3 + 0.4).b;
         diffuseColor.rgb *= 0.975 + cloud * 0.05;
         if (rub > 0.02) {
@@ -115,6 +126,7 @@ export function paintRobot(standard) {
           diffuseColor.rgb *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.013, d)) * near; // dust along the edge
         }
         roughnessFactor = mix(clamp(0.4 + worn * 0.35, 0.05, 1.0), 0.44, max(steel, chipped));
+        roughnessFactor = mix(roughnessFactor, 0.92, rubber);
         // Frost creeps over whatever faces up.
         frost = uChill * smoothstep(0.5, 0.95, vRestN.y + (grit - 0.45) * 0.7 + (cloud - 0.45) * 0.4) * step(1.0, vPart + step(0.9, vRest.y));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.93), frost * 0.55);
@@ -131,7 +143,7 @@ export function paintRobot(standard) {
         #endif
         diffuseColor.rgb *= 1.0 - bead * 0.1;`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        material.clearcoat *= (1.0 - chipped) * (1.0 - frost * 0.85) * (1.0 - steel * 0.7) * (1.0 - seam);
+        material.clearcoat *= (1.0 - chipped) * (1.0 - rubber) * (1.0 - frost * 0.85) * (1.0 - steel * 0.7) * (1.0 - seam);
         material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.035, bead);
         material.clearcoatRoughness += worn * 0.25;`)
       // The light his jets throw on the ground shines from inside him, and must not light him up from within.
@@ -150,11 +162,11 @@ export function paintRobot(standard) {
         outgoingLight += diffuseColor.rgb * vec3(0.12, 0.62, 0.85) * under * under * uPower * mix(0.12, 0.5, uNight);
         // The clear coat: what's around him, softly, and mostly where he curves away. Drops hold a sharper picture.
         vec3 back = normalize((vec4(reflect(-eye, coatN), 0.0) * viewMatrix).xyz);
-        float slant = pow(1.0 - clamp(dot(coatN, eye), 0.0, 1.0), 4.0), coat = (1.0 - chipped * 0.7) * (1.0 - frost) * (1.0 - seam) * (1.0 - steel * 0.5);
+        float slant = pow(1.0 - clamp(dot(coatN, eye), 0.0, 1.0), 4.0), coat = (1.0 - rubber) * (1.0 - chipped * 0.7) * (1.0 - frost) * (1.0 - seam) * (1.0 - steel * 0.5);
         outgoingLight += surroundings(back, mix(2.3, 0.6, bead)) * coat * (0.045 + slant * 0.42 + bead * 0.13);
         #include <opaque_fragment>`)
   }
-  m.customProgramCacheKey = () => 'robot-paint'
+  m.customProgramCacheKey = () => (vehicle ? 'vehicle-paint' : 'robot-paint')
   return m
 }
 

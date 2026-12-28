@@ -54,7 +54,7 @@ Don't create a new material or download a texture when one of these fits.
 | Clear crystal | `crystalMaterial` in `grove/crystal.js`. It traces light through its own planes, so change the shape there |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
-`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal), `zones/ruins/` (temple), `zones/summit/` (cairn and mountain top) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
+`zones/camp/`, `zones/bridges/`, `zones/lamps/`, `zones/falls/`, `zones/journey/` (carved stones), `zones/grove/` (standing stones and crystal), `zones/ruins/` (temple), `zones/summit/` (cairn and mountain top), `zones/travel/` (office, car and signpost) and `zones/mill/` (windmill) are full worked examples outside the cabin, and `zones/Yard.jsx` (the fence) a small one.
 
 Good to know:
 
@@ -110,6 +110,18 @@ Good to know:
   `lastingSnow` in code. `loftyDepth` in `snowCover.js` is where the wind has stripped it, and has a twin in `fullCover`.
 - Gusts up there come from `world/summit.js`: the flag, the sound and the blowing snow all follow `summit.gust`.
 - A path marked `late` in `PATHS` doesn't move trees or boulders. An ordinary new path reshuffles the whole island's.
+- The project village is driven by `src/data/village.js`. A project listed there gets a building and a keeper and loses its kiosk. A new kind of building
+  also needs a plan in `PLANS` (`world/layout.js`) and a model in `zones/village/models.js`, which lists the parts a model returns. `factory.js` is the example.
+- What a keeper says comes from the project's entry in `portfolio.js` (`ui/panels/Talk.jsx`), so never write project text anywhere else. What he wears comes from
+  `zones/village/kit.js`, and his colours from the `body` and `trim` of `paintRobot`.
+- Trees in the village are cleared in `villageGreen`, after everything has been scattered. Clearing them any earlier moves every tree on the island.
+- Kaanha Travels is a project with a `zone`: it stands at that zone's `site` in `ZONES`, but gets its keeper and conversation like the village's. It's in
+  `zones/travel/`, loaded on its own after the island. Its builders are generators, and every `yield` lets a frame go by, so keep one between heavy steps.
+- A zone marked `late` in `ZONES` can't reshape ground or move trees elsewhere. `Scatter.jsx` places everything by `heightBefore`, the ground before the travel stop.
+- Vehicles come from `buildVehicle` in `travel/vehicle.js`, drawn from a side view, in the robot's paint with `vehicle` set. An alpha of 1 in the colour means rubber.
+- In `LAMPS` the posts must stay first, and a building's lamps last: `LampPosts.jsx` pairs posts up by number.
+- What a visitor has explored is kept in their browser as `island-progress`, by zone name. Add zones to `ZONE_IDS` freely, but never rename one.
+- The factory's signal, the grove's crystal and the altar's fire share `uGrove`. Only one light within 34 m of another may use it.
 - Rain all follows `env.rain`. `env.wet` is how soaked surfaces are (seconds) and `env.pool` how full puddles are (minutes to dry). Rings come from
   `dripRings` in `world/rain.js`, which the sea and river use too. They only lean the surface, so never draw them as colour.
 - Puddles exist twice: in `ground.js`, and in `splashOn` in `rain.js` so splashes know where they are. Change both together.

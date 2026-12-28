@@ -419,7 +419,7 @@ function Achievement() {
             <p className="hud-label !text-apricot">Achievement unlocked</p>
             <p className="font-display text-2xl font-extrabold">{show === 'world' ? 'World Wanderer' : 'Island Explorer'}</p>
             <p className="mt-0.5 text-sm text-cream/85">
-              {show === 'world' ? 'You found every hidden place. Impressive.' : "You've seen all five zones. There's more out in the wilds!"}
+              {show === 'world' ? 'You found every hidden place. Impressive.' : "You've seen all six zones. There's more out in the wilds!"}
             </p>
           </div>
         </motion.div>

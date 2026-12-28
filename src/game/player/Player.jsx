@@ -11,7 +11,7 @@ import { camera, player } from './playerState'
 import { arrival } from '../Arrival'
 import { heightAt, isWalkable, waterLevelAt } from '../world/heightfield'
 import { coverDepth } from '../world/snowCover'
-import { HOUSE, insideHouse, porchHeight, ROOM, SPAWN } from '../world/layout'
+import { homes, HOUSE, insideHouse, porchHeight, ROOM, SPAWN } from '../world/layout'
 import { useGameStore } from '../../store/useGameStore'
 import { robot, setAmbience } from '../../lib/audio'
 
@@ -153,6 +153,10 @@ export default function Player() {
     if (moving) {
       const target = Math.atan2(s.vx, s.vz)
       player.yaw += angleDelta(player.yaw, target) * Math.min(1, dt * 12)
+    } else if (game.panel?.type === 'talk') {
+      // Faces whoever he's talking to.
+      const { stands } = homes.find((h) => h.id === game.panel.id)
+      player.yaw += angleDelta(player.yaw, Math.atan2(stands.x - c.x, stands.z - c.z)) * Math.min(1, dt * 6)
     } else if (useGameStore.getState().greeting) {
       // Turns to face the visitor, who is looking through the camera.
       player.yaw += angleDelta(player.yaw, camera.yaw) * Math.min(1, dt * 6)

@@ -30,6 +30,7 @@ import SpawnPlaza from './zones/SpawnPlaza'
 import ControlKeys from './zones/ControlKeys'
 import AboutHouse from './zones/AboutHouse'
 import ProjectsGallery from './zones/ProjectsGallery'
+import LazyTravelStop from './zones/travel/LazyTravelStop'
 import JourneyPath from './zones/JourneyPath'
 import ContactTower from './zones/ContactTower'
 import Systems from './Systems'
@@ -136,6 +137,7 @@ export default function GameCanvas() {
             <VisitorBots />
             <AboutHouse />
             <ProjectsGallery />
+            <LazyTravelStop />
             <JourneyPath />
             <ContactTower />
             <SocialStones />

@@ -9,6 +9,7 @@ import { world } from '../world/uniforms'
 import { zoneText } from '../../data/portfolio'
 import { useGameStore } from '../../store/useGameStore'
 import Label from './Label'
+import Village from './village/Village'
 import ZoneMarker from './ZoneMarker'
 
 const SCREEN_W = 1.92, SCREEN_H = 1.08
@@ -152,6 +153,7 @@ export default function ProjectsGallery() {
   return (
     <>
       <ZoneMarker zone={ZONES.projects} label={zoneText.projects.label} height={10} />
+      <Village />
       {pedestals.map((p, i) => <Pedestal key={p.project.id} {...p} index={i} />)}
       <RigidBody type="fixed" colliders={false}>
         {pedestals.map(({ project, x, z }) => (

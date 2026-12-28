@@ -13,7 +13,7 @@ const dummy = new THREE.Object3D(), color = new THREE.Color()
 const open = (x, z) => heightAt(x, z) > 0.75 && slopeAt(x, z) < 0.6 && distToRiver(x, z) > 0.8 && nearWalkway(x, z).gap > 0.4 && !insideHouse(x, z, 0.4) && porchHeight(x, z) === 0
 
 // Grows its instances with a season, so nothing pops in or out as the year turns.
-function seasonal(material, uniform, extra) {
+export function seasonal(material, uniform, extra) {
   material.customProgramCacheKey = () => `seasonal-${extra ? extra.key : uniform}`
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHere = world[uniform]
@@ -25,7 +25,7 @@ function seasonal(material, uniform, extra) {
   return material
 }
 // A leaf or petal: pointed or round, folded along its middle so it never lies perfectly flat.
-function blade(round) {
+export function blade(round) {
   const g = new THREE.BufferGeometry(), w = round ? 0.8 : 0.58
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, w, 0.26, round ? 0.1 : -0.1, 0, 0.06, 0, -w, 0.26, round ? 0.1 : -0.1, 0, 0.16, round ? 0.8 : 1], 3))
   g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4])

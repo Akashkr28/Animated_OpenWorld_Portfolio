@@ -9,7 +9,7 @@ import { CHIMNEY, PORCH_ROOF, ROOF } from '../zones/cabin/cabin'
 import { env } from './environment'
 import { heightAt, nearWalkway, waterLevelAt } from './heightfield'
 import { LAMPS } from './lamps'
-import { HOUSE, insideHouse, PORCH } from './layout'
+import { homes, HOUSE, insideHouse, PORCH } from './layout'
 import { NOT_REFLECTED } from './mirror'
 import { dryUnder, splashOn } from './rain'
 import { world } from './uniforms'
@@ -105,8 +105,10 @@ const eaves = [[ROOF, 0.42], [PORCH_ROOF, 0.27]].flatMap(([roof, gap]) => [-1, 1
   const n = Math.floor((roof.x1 - roof.x0) / gap)
   return Array.from({ length: n }, (_, i) => { const p = roof.at(roof.x0 + (i + 0.5 + Math.sin(i * 7.3) * 0.3) * gap, roof.length, -0.03, side); return [HOUSE.x + p.x, base + p.y, HOUSE.z + p.z] })
 }))
-const rims = LAMPS.flatMap(({ head: [x, y, z], size }) => [0, 1, 2, 3].map((k) => { const a = k * 1.571 + x; return [x + Math.cos(a) * 0.15 * size, y + 0.17 * size, z + Math.sin(a) * 0.15 * size] }))
-const SOURCES = [...eaves, ...rims]
+const rims = LAMPS.filter((l) => !l.bare).flatMap(({ head: [x, y, z], size }) => [0, 1, 2, 3].map((k) => { const a = k * 1.571 + x; return [x + Math.cos(a) * 0.15 * size, y + 0.17 * size, z + Math.sin(a) * 0.15 * size] }))
+// The village's own roofs and awnings.
+const homely = homes.flatMap((h) => (h.plan.drips ?? []).flatMap(([a, b, y, z]) => Array.from({ length: Math.floor((b - a) / 0.42) }, (_, i) => { const [x, zz] = h.at(a + (i + 0.5 + Math.sin(i * 7.3) * 0.3) * 0.42, z); return [x, heightAt(h.x, h.z) + y, zz] })))
+const SOURCES = [...eaves, ...rims, ...homely]
 
 // The cabin's roofs, as points for drops to land on.
 function onRoof(roof) {

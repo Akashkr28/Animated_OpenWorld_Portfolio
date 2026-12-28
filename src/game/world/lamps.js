@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heightAt, smoothstep, SPAN, TRAIL_LAMPS } from './heightfield'
-import { fromMill, landmark, MILL, PATHS, PLAZA_LAMPS, SOCIAL, socialLamps, TOWER, ZONES } from './layout'
+import { fromMill, homes, landmark, MILL, PATHS, PLAZA_LAMPS, SOCIAL, socialLamps, TOWER, ZONES } from './layout'
 import { env } from './environment'
 import { world } from './uniforms'
 
@@ -30,7 +30,12 @@ DOOR_LAMP.head = [TOWER.x + DOOR_LAMP.local[0], heightAt(TOWER.x, TOWER.z) + DOO
 // Under the windmill's balcony, beside its door. Measured in the mill's own frame.
 export const MILL_LAMP = { x: MILL.x, z: MILL.z, dir: [Math.sin(MILL.turn), Math.cos(MILL.turn)], power: 0.8, size: 1.15, real: 0.45, local: [-1.02, 2.24, 3.06] }
 { const [x, z] = fromMill(MILL_LAMP.local[0], MILL_LAMP.local[2]); MILL_LAMP.head = [x, heightAt(MILL.x, MILL.z) + MILL_LAMP.local[1], z] }
-export const LAMPS = [...LAMP_POSTS, ISLE_LAMP, DOOR_LAMP, MILL_LAMP]
+// One beside each door in the village.
+export const HOME_LAMPS = homes.map((h) => { const [lx, ly, lz] = h.plan.lamp, [x, z] = h.at(lx, lz); return { x, z, dir: [Math.sin(h.turn), Math.cos(h.turn)], power: 0.85, size: 1.05, real: 0.5, own: true, head: [x, heightAt(h.x, h.z) + ly, z] } })
+// Headlights of whatever is parked at one, or an open counter: only the light it throws. `bare` means there's no lantern there to drip.
+const BEAMS = homes.flatMap((h) => (h.plan.beams ?? []).map(([lx, ly, lz, power = 0.62]) => { const [x, z] = h.at(lx, lz); return { x, z, dir: [0, 1], power, size: 1, real: 0.4, own: true, bare: true, head: [x, heightAt(h.x, h.z) + ly, z] } }))
+// The posts come first: zones/lamps/LampPosts.jsx pairs them up by number.
+export const LAMPS = [...LAMP_POSTS, ISLE_LAMP, DOOR_LAMP, MILL_LAMP, ...HOME_LAMPS, ...BEAMS]
 
 const REACH = 8.2, CELLS = 512
 function nearestLamp() {

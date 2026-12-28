@@ -1,4 +1,4 @@
-import { FLOORS, ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, RIVER, RUINS, TOWER, WATERFALL, ZONES } from './layout'
+import { FLOORS, ISLET, LANDMARKS, landmark, LANTERNS, MOUNTAIN, PATHS, plots, RIVER, RUINS, TOWER, VILLAGE, WATERFALL, ZONES } from './layout'
 
 export const SPAN = 480
 export const SEG = 256
@@ -47,7 +47,7 @@ function bucketed(points, size) {
 const nearestPath = bucketed(PATHS.filter((p) => !p.late).flatMap((p) => p.points), 12)
 const nearestRiver = bucketed(RIVER, 20)
 const zoneList = [
-  ...Object.values(ZONES).filter((z) => z.radius > 0),
+  ...Object.values(ZONES).filter((z) => z.radius > 0 && !z.late),
   ...LANDMARKS.filter((l) => l.flat > 0).map((l) => ({ x: l.x, z: l.z, radius: l.flat })),
 ]
 
@@ -142,8 +142,30 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   if (x > RUINS.x0 + 0.9 && x < RUINS.x1 - 0.9 && z > RUINS.z0 + 0.9 && z < RUINS.z1 - 0.9) heights[j * N + i] = RUINS_GROUND + RUINS.soil
 }
 
+// Each plot in the village is level, at the height it already had in its middle, and eases back into the slope around it.
+for (const p of plots) {
+  const level = sampleHeight(p.x, p.z)
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const d = Math.hypot(i * CELL - SPAN / 2 - p.x, j * CELL - SPAN / 2 - p.z)
+    if (d < VILLAGE.pad + 4) heights[j * N + i] += (level - heights[j * N + i]) * (1 - smoothstep(VILLAGE.pad, VILLAGE.pad + 4, d))
+  }
+}
+
+// The travel stop's forecourt is level with the road it's on. Everything that was scattered over the island before it came
+// goes by the heights from before, or raising this one hollow would have moved every tree there is.
+const before = heights.slice()
+{
+  const { x: cx, z: cz } = ZONES.kaanha, level = 1.6
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const d = Math.hypot(i * CELL - SPAN / 2 - cx - 0.8, j * CELL - SPAN / 2 - cz - 0.6)
+    if (d < 14.5) heights[j * N + i] += (level - heights[j * N + i]) * (1 - smoothstep(8.6, 14.5, d))
+  }
+}
+
 // Must match the triangulated terrain closely, so it interpolates the same grid.
-export function heightAt(x, z) {
+export const heightAt = (x, z) => across(heights, x, z)
+export const heightBefore = (x, z) => across(before, x, z)
+function across(heights, x, z) {
   const gx = Math.min(SEG - 0.001, Math.max(0, (x + SPAN / 2) / CELL))
   const gz = Math.min(SEG - 0.001, Math.max(0, (z + SPAN / 2) / CELL))
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j
@@ -152,9 +174,11 @@ export function heightAt(x, z) {
   return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz
 }
 
-export function slopeAt(x, z) {
+export const slopeAt = (x, z) => steepness(heightAt, x, z)
+export const slopeBefore = (x, z) => steepness(heightBefore, x, z)
+function steepness(at, x, z) {
   const e = 1.5
-  return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e)
+  return Math.hypot(at(x + e, z) - at(x - e, z), at(x, z + e) - at(x, z - e)) / (2 * e)
 }
 
 // Surface height of whatever water is here: the river, or sea level.

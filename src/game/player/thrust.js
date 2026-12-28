@@ -13,7 +13,7 @@ export const jetUniforms = { uTime: world.uTime, uPower: { value: 0.6 }, uDrag: 
 // [x, y, z, half its width, how long at full power], from the middle joint.
 const JETS = [[0, -0.578, 0, 0.092, 0.42], [0.125, -0.41, -0.345, 0.064, 0.29], [-0.125, -0.41, -0.345, 0.064, 0.29]]
 const LAYERS = [[1.35, 1.12], [0.92, 0.86], [0.46, 0.5]] // blue sheath, cyan body, white heart, as [width, length]
-export function flames() {
+export function flames(uniforms = jetUniforms) {
   const jet = [], shape = [], corner = [], index = []
   LAYERS.forEach(([w, l], layer) => JETS.forEach(([x, y, z, r, long], j) => {
     const v = corner.length / 2
@@ -27,7 +27,7 @@ export function flames() {
   g.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 2))
   g.setIndex(index)
   return [g, new THREE.ShaderMaterial({
-    uniforms: jetUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       uniform float uTime, uPower, uFloor;

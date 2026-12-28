@@ -20,8 +20,8 @@ const standing = LAMP_POSTS.map(({ x, z, floor, dir }, i) => {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, floor, z), spin, new THREE.Vector3(1, 1, 1))
 })
 const onGround = standing.filter((_, i) => !LAMP_POSTS[i].deck)
-// Flames and panes for every lantern, the ones on the two towers as well.
-const heads = LAMPS.map(({ head, dir, size }, i) => {
+// Flames and panes for every lantern, the ones on the two towers as well. A building in the village brings its own.
+const heads = LAMPS.filter((l) => !l.own).map(({ head, dir, size }, i) => {
   if (!standing[i]) return new THREE.Matrix4().compose(new THREE.Vector3(...head), spin.setFromAxisAngle(UP, Math.atan2(-dir[1], dir[0])), new THREE.Vector3(size, size, size))
   const local = new THREE.Vector3(...head).sub(new THREE.Vector3(LAMP_POSTS[i].x, LAMP_POSTS[i].floor, LAMP_POSTS[i].z)).applyAxisAngle(UP, -Math.atan2(-dir[1], dir[0]))
   return standing[i].clone().multiply(new THREE.Matrix4().makeScale(size, size, size).setPosition(local))

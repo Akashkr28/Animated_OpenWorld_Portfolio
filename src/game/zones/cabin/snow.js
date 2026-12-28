@@ -59,7 +59,7 @@ export class Snow {
 }
 
 // One blanket over the ridge. Its lower edge wanders, leaving the last rows of shingles showing.
-function roofSnow(s, shape, { depth, seat, seed, bare, columns }) {
+export function roofSnow(s, shape, { depth, seat, seed, bare, columns }) {
   const n = bumps(seed), { x0, x1, length, sin, cos, at } = shape
   s.floor = 0.09
   s.grid(columns, 84, (u, v) => {

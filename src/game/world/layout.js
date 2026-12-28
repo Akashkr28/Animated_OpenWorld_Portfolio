@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { contact, milestones, projects } from '../../data/portfolio'
+import { homeOf, village } from '../../data/village'
 
 // Island coordinates: -Z is north. Heights come from terrain.js.
 export const SPAWN = { x: 0, z: 19 }
@@ -9,8 +10,55 @@ export const ZONES = {
   spawn: { x: 0, z: 16, radius: 12, color: '#ffc27a', arrival: [0, 19] },
   about: { x: -37, z: 3, radius: 13, color: '#ff7a59', arrival: [-29, 4] },
   projects: { x: 37, z: 1, radius: 14, color: '#7ad7f0', arrival: [28, 2] },
+  // Beside the road to the pier. `late` keeps it from shaping the ground, or moving any tree, that was there before it.
+  // `site` is where its building stands and which way it faces.
+  kaanha: { x: 0.2, z: 62.6, radius: 11.5, color: '#ff9a3d', arrival: [-6.7, 55.8], look: { x: 1.6, z: 63.4 }, late: true, site: { x: 3.5, z: 66, turn: -2.53 } },
   journey: { x: -1, z: -17, radius: 0, color: '#c8b6ff', arrival: [0, 7] },
   contact: { x: 3, z: -46, radius: 11, color: '#2fb7a8', arrival: [2, -37] },
+}
+
+// The project village: three plots in a half circle behind the gallery, open toward the way in, with a gap for the trail
+// east. Trees are cleared and the ground levelled for all three, whether or not anything stands there yet.
+export const VILLAGE = { x: ZONES.projects.x, z: ZONES.projects.z, ring: 17.5, plots: [-0.9, -0.2, 0.74], pad: 4.6 }
+export const plots = VILLAGE.plots.map((a) => { const x = VILLAGE.x + Math.cos(a) * VILLAGE.ring, z = VILLAGE.z + Math.sin(a) * VILLAGE.ring; return { a, x, z, turn: Math.atan2(VILLAGE.x - x, VILLAGE.z - z) } })
+// What each kind of building needs from the island: its footprint, the lamp by its door, and where its keeper stands.
+// Measured in metres from the middle of its floor, with +z out of the front.
+export const PLANS = {
+  factory: { w: 5.4, d: 4.4, door: -0.75, lamp: [0.52, 2.12, 2.62], keeper: [1.75, 4.05] },
+  // The travel office. `paths` are its forecourt, and `beams` the light thrown by its vehicles and its counter. `parked` is
+  // the ground its vehicles cover, as [x, z, half width, half depth], and `drips` where rain runs off, as [from x, to x, y, z].
+  travel: {
+    w: 6, d: 4, door: -2.05, lamp: [-1.4, 2.1, 2.42], keeper: [0.9, 4.5],
+    paths: [[[8.6, 8.4], [5, 6.7], [1.4, 5.3], [-2.05, 4.3]], [[1, 5.4], [-3, 5.2], [-6.2, 4.2], [-6.35, 0.6]]], wide: 2.5,
+    car: [5.0, 5.0], van: [-6.35, 0.9], post: [-1.4, 11], beams: [[8.2, 0.8, 5.0], [-6.35, 0.85, 4.9], [1.5, 1.9, 2.75, 0.5]],
+    parked: [[5.0, 5.0, 2.15, 0.9], [-6.35, 0.9, 1.0, 2.7]], drips: [[-3.4, 3.4, 2.6, 2.56], [-3.4, 3.4, 2.6, -2.56], [0.1, 2.9, 2.0, 3.2]],
+  },
+}
+export const homes = village.map((v) => {
+  const project = projects.find((p) => p.id === v.id), plan = PLANS[v.model], plot = project.zone ? ZONES[project.zone].site : plots[v.plot], c = Math.cos(plot.turn), s = Math.sin(plot.turn), at = (x, z) => [plot.x + x * c + z * s, plot.z - x * s + z * c]
+  const [kx, kz] = at(...plan.keeper)
+  return { ...v, project, ...plot, plan, at, stands: { x: kx, z: kz } }
+})
+// How far outside the nearest building's walls, or whatever is parked by it, a point is.
+export const covers = (plan) => [[0, 0, plan.w / 2, plan.d / 2], ...(plan.parked ?? [])]
+export const fromHomes = (x, z) => homes.reduce((gap, h) => {
+  const dx = x - h.x, dz = z - h.z, c = Math.cos(h.turn), s = Math.sin(h.turn), u = dx * c - dz * s, v = dx * s + dz * c
+  return covers(h.plan).reduce((g, [cx, cz, w, d]) => Math.min(g, Math.max(Math.abs(u - cx) - w, Math.abs(v - cz) - d)), gap)
+}, Infinity)
+// Beside the pier road, trees are cleared round the travel stop and along the line of sight to its sign from the plaza.
+function roadsideGreen(x, z) {
+  const { site } = ZONES.kaanha, from = { x: 0.5, z: 25 }, dx = site.x - 0.8 - from.x, dz = site.z - 2 - from.z, t = Math.min(1, Math.max(0, ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz)))
+  return Math.hypot(x - ZONES.kaanha.x, z - ZONES.kaanha.z) < 11.5 || Math.hypot(x - site.x, z - site.z) < 6.8 || Math.hypot(from.x + dx * t - x, from.z + dz * t - z) < 3 + t * 2.6 ? 1 : 0
+}
+// The grass round it is kept short, so nothing on the forecourt is lost in it.
+export const roadsideGrass = (x, z) => { const t = Math.min(1, Math.max(0, (Math.hypot(x - ZONES.kaanha.x, z - ZONES.kaanha.z) - 10) / 4.5)); return 0.26 + 0.74 * t * t * (3 - 2 * t) }
+// Open ground: none of the forest inside the half circle, a thin edge round the back of it, and all of it beyond.
+export function villageGreen(x, z) {
+  const dx = x - VILLAGE.x, dz = z - VILLAGE.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx)
+  if (plots.some((p) => Math.hypot(x - p.x, z - p.z) < 6.6)) return 1
+  if (r > 30) return roadsideGreen(x, z)
+  if (a < -1.4 || a > 1.4) return 0
+  return r < 21 ? 1 : r < 25 ? 0.5 : 0
 }
 
 const curve = (points) => new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)), false, 'catmullrom', 0.5)
@@ -32,7 +80,9 @@ export const PATHS = [
   trail([[-46, 9], [-68, 32], [-90, 58], [-103, 72]], 56),
   trail([[0, 27], [-6, 52], [-10, 84], [-12, 136]], 70),
   trail([[-2, -52], [-25, -74], [-52, -94]], 50),
-  // The last few steps to the very top. `late` keeps it out of the way of trees and rocks that were placed before it.
+  // To each building's door. `late` keeps a path out of the way of trees and rocks that were placed before it.
+  ...homes.flatMap((h) => (h.plan.paths ?? [[[h.plan.door, 5.6], [h.plan.door, 4], [h.plan.door, h.plan.d / 2 + 0.1]]]).map((path) => ({ ...trail(path.map((p) => h.at(...p)), h.plan.paths ? 12 : 3), width: h.plan.wide ?? 1.15, late: true }))),
+  // The last few steps to the very top.
   { ...trail([[108, -90], [105.6, -86.6], [102.6, -82.6]], 3), width: 1, late: true },
 ].map((p) => ({ width: 1.7, ...p, points: p.curve.getSpacedPoints(p.samples) }))
 
@@ -182,7 +232,7 @@ export function ruinGrass(x, z) {
 export const PLAZA_LAMPS = [0.5, 1.6, 2.5, 3.65, 4.6, 5.6].map((a) => [ZONES.spawn.x + Math.cos(a) * 10, ZONES.spawn.z + Math.sin(a) * 10])
 
 // Lantern posts every so often along the wilderness trails.
-export const LANTERNS = PATHS.slice(3).flatMap((p) => p.points
+export const LANTERNS = PATHS.slice(3).filter((p) => !p.late).flatMap((p) => p.points
   .filter((_, i) => i % 9 === 4)
   .map((pt, i) => [pt.x + (i % 2 ? 2.6 : -2.6), pt.z + (i % 2 ? -1 : 1)]))
 
@@ -208,17 +258,16 @@ export const ROOM = {
   stove: [-3.2, 2.72], desk: [-3.3, 1], stool: [-2.5, 1], bed: [-1, -2.6], shelf: [0, 3.04], certificate: [-3.72, -1.5], plant: [-3.3, -2.9] }
 const inRoom = ([x, z]) => ({ x: HOUSE.x + x, z: HOUSE.z + z })
 
-// Pedestals sit on an arc around the gallery, opening west toward the plaza.
-export const pedestals = projects.map((project, i) => {
-  const t = projects.length === 1 ? 0.5 : i / (projects.length - 1)
-  const angle = -1.25 + t * 2.5
+// Projects with no building in the village yet have a kiosk, on an arc round the gallery that opens west toward the plaza.
+export const pedestals = projects.filter((p) => !p.zone).map((project, i) => {
+  const angle = VILLAGE.plots[i] // in front of the plot its building will have
   return {
     project,
     x: ZONES.projects.x + Math.cos(angle) * 9.5,
     z: ZONES.projects.z + Math.sin(angle) * 9.5,
     facing: -angle - Math.PI / 2,
   }
-})
+}).filter(({ project }) => !homeOf(project.id))
 
 // Stones sit just off the road at even spacing, alternating sides.
 export const stones = milestones.map((milestone, i) => {
@@ -281,6 +330,7 @@ export const interactables = [
   ...pedestals.map(({ project, x, z }) => ({
     id: `project-${project.id}`, x, z, radius: 3.2, prompt: `View ${project.title}`, panel: { type: 'project', id: project.id },
   })),
+  ...homes.map((h) => ({ id: `talk-${h.id}`, x: h.stands.x, z: h.stands.z, radius: 3, prompt: `Talk to the ${h.keeper.role.toLowerCase()}`, panel: { type: 'talk', id: h.id } })),
   { id: 'altar', x: RUINS.x + RUINS.altar.x, z: RUINS.z + RUINS.altar.z + 1.4, radius: 2, prompt: 'Light the altar', action: 'kindle' },
   { id: 'guestbook', x: GUESTBOOK.x - 0.6, z: GUESTBOOK.z + 1.6, radius: 3, prompt: 'Read the guestbook', panel: { type: 'guestbook' } },
   { id: 'contact', x: MAILBOX.x, z: MAILBOX.z, radius: 3.4, prompt: 'Open the mailbox', panel: { type: 'contact' } },

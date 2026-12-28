@@ -37,7 +37,7 @@ Everything visitors read is in [`src/data/portfolio.js`](src/data/portfolio.js):
 
 ## The living world
 
-Beyond the five portfolio zones there's a wider island with a mountain, a river and waterfall, trails, bridges and eight hidden places to discover.
+Beyond the six portfolio zones there's a wider island with a mountain, a river and waterfall, trails, bridges and eight hidden places to discover.
 
 - **Arrival:** the first visit of the day opens with the robot falling through the sky like a comet and landing on the plaza. Any click, tap or key skips it, and it never plays with reduced motion on. Tune the flight paths and timing in `Arrival.jsx`.
 - **Greeting:** when the island opens, the robot turns to the visitor, waves with happy eyes and says a greeting for their local time. `G` waves again. Edit the wording in `greetings` in `portfolio.js`.
@@ -58,6 +58,7 @@ Beyond the five portfolio zones there's a wider island with a mountain, a river 
 - **Ground:** `world/ground.js` works out lawn, clover, soil, paths, paving and beach per pixel, for every season but winter. Paved areas and their stone are `FLOORS` in `layout.js`. `Beach.jsx` scatters the shells and pebbles.
 - **Winter ground:** `world/snowCover.js` decides how deep the snow lies (drifts, cleared paths, river), for both the shader and the robot. `SnowGround.jsx` draws it around the visitor. Movement still uses the plain terrain underneath.
 - **Pines:** `world/pines.js` builds five kinds at three levels of detail, and `PineForest.jsx` swaps them by distance. The bands around the cabin are set in `Scatter.jsx`. The fence, rocks, dry grass and twigs are in `zones/Yard.jsx`.
+- **Kaanha Travels:** `zones/travel/` builds the office, the car, the tempo traveller and the signpost, in a file of its own that loads after the island. Its text and links come from the `kaanha` project in `portfolio.js`.
 - **Campsite:** `zones/camp/` builds the tent, fire, log seat, kettle, mug and firewood. Its position and size are `CAMP` in `layout.js`. Heavy rain puts the fire out until it passes.
 - **Lamps and lighthouse:** `LAMPS` in `world/lamps.js` lists every lantern and works out the light they cast. `zones/lamps/` builds the posts, the lantern tower and the lighthouse with its beam. The three lamps nearest the visitor also get real lights at high quality.
 - **Waterfall and river:** `zones/falls/` builds the cliff, the ice and the falling sheets, all placed in the frame in `place.js`. `RIVER_ROCKS` in `world/seaMaps.js` lists the boulders, and the river's foam follows their real outlines.

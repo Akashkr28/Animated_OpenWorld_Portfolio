@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heights, mulberry32, SEG, slopeAt, SPAN, WALKWAYS } from './heightfield'
-import { CAMP, fromMill, GROVE, groveStones, HOUSE, landmark, MILL, PATHS, PORCH, RIVER, RUINS, SOCIAL, ZONES } from './layout'
+import { CAMP, covers, fromMill, GROVE, groveStones, homes, HOUSE, landmark, MILL, PATHS, PORCH, RIVER, RUINS, SOCIAL, ZONES } from './layout'
 import { env } from './environment'
 import { LASTING_GLSL, lastingSnow } from './uniforms'
 import { isTouchDevice } from '../../lib/device'
@@ -84,6 +84,15 @@ const map = (() => {
     const t = k / STEPS
     c.strokeStyle = `rgb(${255 * (1 - t * 0.5)},${255 * t * 0.36},0)`
     line(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = 2.5 + Math.sin(a * 3 + 1) * 0.35; return { x: top.x + Math.cos(a) * r, z: top.z + Math.sin(a) * r } }), 1.15 - t * 0.55)
+  }
+  // Snow never lies inside the village's buildings or under what's parked there, and thins toward them.
+  for (let k = 1; k <= STEPS; k++) for (const h of homes) for (const [x, z, w, d] of covers(h.plan)) {
+    const t = k / STEPS, out = x || z ? 0.5 - t * 0.6 : 1.9 - t * 1.75
+    c.save()
+    c.translate(at(h.x), at(h.z)); c.rotate(-h.turn)
+    c.fillStyle = `rgb(${255 * (1 - t)},0,0)`
+    c.beginPath(); c.roundRect((x - w - out) * px, (z - d - out) * px, (w + out) * 2 * px, (d + out) * 2 * px, Math.max(0, out) * px); c.fill()
+    c.restore()
   }
   // The temple stands in the wind off the sea, so its floor only holds a thin, patchy cover.
   for (let k = 1; k <= STEPS; k++) {

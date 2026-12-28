@@ -24,6 +24,7 @@ const SURFACES = new Map([
   ...[...STONES, ...BRICKS, '#6c665e', '#cdbfb2', '#8f4b39'].map((c) => [c, [STONE, 0]]),
   ...[IRON, BRASS, BRASS_PALE].map((c) => [c, [METAL, 0]]),
 ])
+export const BRICKWORK = BRICKS
 export const surfaceOf = (hex) => SURFACES.get(hex) ?? [PLAIN, 0]
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -54,7 +55,7 @@ const holesIn = (wall) => [...WINDOWS.filter((w) => w.wall === wall), ...(wall =
 
 // Both roofs have their ridge along x. `at(x, d, n, side)` is the point d metres down the slope and
 // n metres above the roof boards. The ridge sags a touch in the middle, as old ones do.
-function roofShape({ x0, x1, half, ridge, eave, sag }) {
+export function roofShape({ x0, x1, half, ridge, eave, sag }) {
   const pitch = Math.atan2(ridge - eave, half)
   const sin = Math.sin(pitch), cos = Math.cos(pitch), length = half / cos, middle = (x0 + x1) / 2
   const dip = (x) => sag * (1 - ((x - middle) / ((x1 - x0) / 2)) ** 2)
@@ -68,7 +69,7 @@ export const PORCH_ROOF = roofShape({ x0: W / 2 - 0.05, x1: W / 2 + 2.12, half: 
 
 export const CHIMNEY = { x: -1.6, z: 1.5, size: 0.86, top: 7.25 }
 
-function roof(m, shape, { row, thick, rafters }) {
+export function roof(m, shape, { row, thick, rafters, tones = SHINGLES }) {
   const { x0, x1, length, at } = shape
   const cells = Math.max(2, Math.round((x1 - x0) / 1.2))
   for (const side of [-1, 1]) {
@@ -92,7 +93,7 @@ function roof(m, shape, { row, thick, rafters }) {
         const low1 = (d, e) => (d > end - 0.05 ? d + crooked * (e ? 1 : -1) : d), up1 = (d, n, e) => n + (d > end - 0.05 ? Math.max(0, curl * (e ? 1 : -1)) : 0)
         m.beam(
           [[start, lift], [start, lift + 0.02], [end - 0.035, lift + 0.085], [end, lift + 0.06], [end, lift + 0.025]],
-          (d, n, e) => at(e ? xb : xa, low1(d, e), up1(d, n, e), side), pick(m, SHINGLES), 0.16, true,
+          (d, n, e) => at(e ? xb : xa, low1(d, e), up1(d, n, e), side), pick(m, tones), 0.16, true,
         )
       }
     }
@@ -121,7 +122,7 @@ function roof(m, shape, { row, thick, rafters }) {
   m.rim = 1
   for (let x = x0 - 0.06; x < x1 + 0.02; x += 0.46) {
     const xb = Math.min(x + 0.49, x1 + 0.07), up = thick + 0.05 + m.rand() * 0.02
-    for (const side of [-1, 1]) m.beam([[-0.03, up], [0.2, up - 0.01], [0.23, up + 0.03], [0.19, up + 0.05], [-0.03, up + 0.055]], (d, n, e) => at(e ? xb : x, d, n, side), pick(m, SHINGLES), 0.1)
+    for (const side of [-1, 1]) m.beam([[-0.03, up], [0.2, up - 0.01], [0.23, up + 0.03], [0.19, up + 0.05], [-0.03, up + 0.055]], (d, n, e) => at(e ? xb : x, d, n, side), pick(m, tones), 0.1)
   }
   m.rim = 0
 }
@@ -129,7 +130,7 @@ function roof(m, shape, { row, thick, rafters }) {
 // ---- Walls ---------------------------------------------------------------------------------
 
 // Splits a wall strip into the rectangles left around its openings.
-function around(holes, x0, x1, y0, y1, emit) {
+export function around(holes, x0, x1, y0, y1, emit) {
   const cuts = [x0, x1]
   for (const h of holes) if (h.y + h.h / 2 > y0 && h.y - h.h / 2 < y1) cuts.push(h.x - h.w / 2, h.x + h.w / 2)
   const xs = [...new Set(cuts)].filter((x) => x >= x0 && x <= x1).sort((a, b) => a - b)
@@ -202,7 +203,7 @@ const quoin = (m, x, z) => {
 
 const atWindow = (win, build) => (m) => m.at(win.wall.frame, () => m.at(new THREE.Matrix4().makeTranslation(win.x, win.y, 0), () => build(m)))
 
-function windowWood(m, win) {
+export function windowWood(m, win) {
   const { w, h, open } = win
   atWindow(win, () => {
     // Reveal: the depth of the wall around the glass.
@@ -220,7 +221,7 @@ function windowWood(m, win) {
     m.box([w + 0.36, 0.15, 0.085], [0, h / 2 + 0.09, 0.085], TRIM, { bevel: 0.026 })
     m.box([w + 0.34, 0.085, 0.25], [0, -h / 2 - 0.045, 0.1], TRIM, { bevel: 0.024 })
     // Shutters: three boards and two battens, hung a little open.
-    for (const [i, s] of [[0, -1], [1, 1]]) {
+    if (open) for (const [i, s] of [[0, -1], [1, 1]]) {
       const hinge = new THREE.Matrix4().makeRotationY(-s * open[i]).setPosition(s * (w / 2 + 0.115), 0, 0.105)
       m.at(hinge, () => {
         for (let k = 0; k < 3; k++) m.box([SHUTTER / 3 - 0.008, h + 0.04 - m.rand() * 0.03, 0.045], [s * (SHUTTER / 6 + (k * SHUTTER) / 3), 0, 0], TEAL, { bevel: 0.012, shade: 0.09 })
@@ -257,8 +258,8 @@ const VIEWS = {
     for (const [x, y, r] of [[0.1, 0.42, 0.16], [-0.03, 0.36, 0.11], [0.23, 0.37, 0.12]]) m.add(new THREE.IcosahedronGeometry(r, 0), DIMMER, { at: [x, -h / 2 + y, 0], scale: [1, 1.1, 0.08] })
   },
 }
-function windowRoom(m, win) {
-  const { w, h, view } = win
+export function windowRoom(m, win) {
+  const { w, h, view, open } = win
   atWindow(win, () => {
     const back = -0.215, top = new THREE.Color('#ffb45c'), low = new THREE.Color('#ff9440'), hot = new THREE.Color('#ffd28a')
     // Light falls off from a bright spot, so the room doesn't read as a flat card.
@@ -270,7 +271,8 @@ function windowRoom(m, win) {
       m.tri(V(x0, y0, back), V(x1, y1, back), V(x0, y1, back), c)
     }
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) quad(-w / 2 + (w * i) / cols, -h / 2 + (h * j) / rows, -w / 2 + (w * (i + 1)) / cols, -h / 2 + (h * (j + 1)) / rows)
-    m.at(new THREE.Matrix4().makeTranslation(0, 0, back + 0.02), () => VIEWS[view](m, w, h))
+    m.at(new THREE.Matrix4().makeTranslation(0, 0, back + 0.02), () => VIEWS[view]?.(m, w, h))
+    if (!open) return // only homes have curtains
     // Curtains in soft folds, tied back, with a short valance.
     for (const s of [-1, 1]) {
       const folds = 5
@@ -289,7 +291,7 @@ function windowRoom(m, win) {
     }
   })(m)
 }
-function windowGlass(m, win) {
+export function windowGlass(m, win) {
   atWindow(win, () => {
     const w = win.w / 2 - 0.04, h = win.h / 2 - 0.04, z = -0.085
     m.uvAt = (p) => [p.x / w, p.y / h] // from the middle of the window, so frost can gather in the corners
@@ -300,11 +302,12 @@ function windowGlass(m, win) {
 
 // ---- Chimney, door, porch ------------------------------------------------------------------
 
-function chimney(m) {
-  const { x, z, size, top } = CHIMNEY
-  m.box([size - 0.07, top - 4, size - 0.07], [x, (top + 4) / 2, z], '#cdbfb2', { bevel: 0.01 }) // mortar
+function chimney(m) { brickStack(m, CHIMNEY) }
+// A square stack laid brick by brick, from height `from` up to a stone cap at `top`, with two pots on it.
+export function brickStack(m, { x, z, size, top, from = 4 }) {
+  m.box([size - 0.07, top - from, size - 0.07], [x, (top + from) / 2, z], '#cdbfb2', { bevel: 0.01 }) // mortar
   const tall = 0.165
-  for (let course = 0, y = 4.2; y < top - 0.1; y += tall, course++) {
+  for (let course = 0, y = from + 0.2; y < top - 0.1; y += tall, course++) {
     for (let face = 0; face < 4; face++) {
       m.at(new THREE.Matrix4().makeRotationY((face * Math.PI) / 2).setPosition(x, 0, z), () => {
         const cuts = course % 2 === face % 2 ? [0, 0.36, 0.72, 1] : [0, 0.28, 0.64, 1]

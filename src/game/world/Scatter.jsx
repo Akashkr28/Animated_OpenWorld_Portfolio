@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useRapier } from '@react-three/rapier'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
-import { distToPath, distToRiver, distToZone, heightAt, mulberry32, openGround, slopeAt, smoothstep, WALKWAYS } from './heightfield'
+import { distToPath, distToRiver, distToZone, heightAt, heightBefore, mulberry32, openGround, slopeBefore, smoothstep, WALKWAYS } from './heightfield'
 import { addSeasonal, addSway } from './uniforms'
 import FallingLeaves from './FallingLeaves'
 import Splashes from './Splashes'
@@ -12,7 +12,7 @@ import { buildPines, pineGirth } from './pines'
 import { seeThrough } from '../player/playerState'
 import PineForest from './PineForest'
 import { rockGeometries, rockMaterial } from '../zones/Yard'
-import { HOUSE, ISLET, landmark, nearSocial, WATERFALL } from './layout'
+import { HOUSE, ISLET, landmark, nearSocial, villageGreen, WATERFALL } from './layout'
 import { RIVER_ROCKS, SEA_ROCKS } from './seaMaps'
 
 function part(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) {
@@ -35,7 +35,7 @@ function scatter({ seed, tries, spacing, accept }) {
   const placed = []
   for (let i = 0; i < tries; i++) {
     const x = (rand() - 0.5) * 460, z = (rand() - 0.5) * 460
-    if (!accept(x, z, heightAt(x, z), rand)) continue
+    if (!accept(x, z, heightBefore(x, z), rand)) continue
     if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < spacing * spacing)) continue
     placed.push({ x, z, y: heightAt(x, z), scale: 0.8 + rand() * 0.55, rot: rand() * 6.28, tint: 0.88 + rand() * 0.2 })
   }
@@ -150,7 +150,7 @@ export default function Scatter({ dense }) {
     }
     const pines = scatter({
       seed: 11, tries: dense ? 15000 : 7000, spacing: 4.4,
-      accept: (x, z, h, rand) => !onIslet(x, z) && h > 1 && h < 21 + falls(x, z) * 7 && !inView(x, z) && clear(x, z, 4.4) && slopeAt(x, z) < 0.62 + falls(x, z) * 0.12 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8 + falls(x, z) * 0.6),
+      accept: (x, z, h, rand) => !onIslet(x, z) && h > 1 && h < 21 + falls(x, z) * 7 && !inView(x, z) && clear(x, z, 4.4) && slopeBefore(x, z) < 0.62 + falls(x, z) * 0.12 && rand() < (woods(x, z) ?? 0.14 + forest(x) * 0.8 + falls(x, z) * 0.6),
     })
     const blossoms = scatter({
       seed: 23, tries: 2600, spacing: 6,
@@ -158,16 +158,18 @@ export default function Scatter({ dense }) {
     }).filter((b) => !pines.some((p) => (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < 9))
     const oaks = scatter({
       seed: 37, tries: dense ? 3000 : 1500, spacing: 8,
-      accept: (x, z, h, rand) => h > 1 && h < 13 && falls(x, z) < 0.5 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeAt(x, z) < 0.5 && rand() < 0.3,
+      accept: (x, z, h, rand) => h > 1 && h < 13 && falls(x, z) < 0.5 && fromHouse(x, z) > 56 && clear(x, z, 4) && slopeBefore(x, z) < 0.5 && rand() < 0.3,
     }).filter((o) => !pines.some((p) => (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 16))
     // Palms belong to the little island and nowhere else, and it has no pines.
     const palms = scatter({ seed: 31, tries: 60000, spacing: 4.6, accept: (x, z, h) => onIslet(x, z) && h > 0.35 && clear(x, z, 1.6) && !betweenBridgeAndTower(x, z) })
-    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeAt(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower).filter((r) => Math.hypot(r.x - summit.x, r.z - summit.z) > 7)
+    const rocks = scatter({ seed: 47, tries: 2600, spacing: 7, accept: (x, z, h) => h > 0.1 && slopeBefore(x, z) < 0.6 && clear(x, z, 3) }).map(asideFromTower).filter((r) => Math.hypot(r.x - summit.x, r.z - summit.z) > 7)
     const tufts = scatter({
       seed: 59, tries: dense ? 16000 : 7000, spacing: 1.5,
-      accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && slopeAt(x, z) < 0.7 && !nearSocial(x, z, 0.5) && openGround(x, z) > 0.3,
+      accept: (x, z, h) => h > 0.9 && h < 16 && distToPath(x, z) > 2.4 && distToZone(x, z) > 0 && distToRiver(x, z) > 1 && slopeBefore(x, z) < 0.7 && !nearSocial(x, z, 0.5) && openGround(x, z) > 0.3,
     })
-    return { pines, oaks, blossoms, palms, rocks, tufts }
+    // Taken out afterwards, so clearing the village moves nothing anywhere else on the island.
+    const kept = (list) => list.filter((q) => { const open = villageGreen(q.x, q.z); return open < 1 && (open === 0 || Math.abs(Math.sin(q.x * 12.9898 + q.z * 78.233) * 43758.5453) % 1 > open) })
+    return { pines: kept(pines), oaks: kept(oaks), blossoms: kept(blossoms), palms, rocks: kept(rocks), tufts: kept(tufts) }
   }, [dense])
 
   const trees = useMemo(() => [...data.pines.map((p) => ({ ...p, girth: pineGirth(p) })), ...data.oaks, ...data.blossoms, ...data.palms], [data])

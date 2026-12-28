@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { camera as cameraState, player, seeThrough } from './playerState'
 import { arrival } from '../Arrival'
 import { heightAt } from '../world/heightfield'
-import { HOUSE } from '../world/layout'
+import { homes, HOUSE } from '../world/layout'
 import { coverDepth } from '../world/snowCover'
 import { summit } from '../world/summit'
 import { world as shared } from '../world/uniforms'
@@ -32,7 +32,7 @@ export default function FollowCamera() {
   const { rapier, world } = useRapier()
   const three = useThree((s) => s.camera)
   const dom = useThree((s) => s.gl.domElement)
-  const orbit = useRef({ pitch: 0.34, zoom: 7.6, dist: 7.6, indoor: 0, dragging: false, lastX: 0, lastY: 0, id: null, touchedAt: -10 })
+  const orbit = useRef({ pitch: 0.34, zoom: 7.6, dist: 7.6, indoor: 0, talk: 0, side: 0, dragging: false, lastX: 0, lastY: 0, id: null, touchedAt: -10 })
   const focus = useRef(new THREE.Vector3())
   const started = useRef(false)
   const reduced = useRef(prefersReducedMotion())
@@ -128,6 +128,24 @@ export default function FollowCamera() {
       three.position.lerp(scratch.set(INDOOR_X, heightAt(HOUSE.x, HOUSE.z) + INDOOR_HEIGHT, HOUSE.z + (z - HOUSE.z) * INDOOR_TRACK), o.indoor)
       lookAt.lerp(scratch.set(Math.min(x, INDOOR_LOOK_X), y + 0.9, z), o.indoor)
     }
+    // In conversation it moves round beside the two of them, and low in the frame there's room left for the words.
+    const { panel } = useGameStore.getState(), other = panel?.type === 'talk' ? homes.find((h) => h.id === panel.id)?.stands : null
+    o.talk += ((other ? 1 : 0) - o.talk) * (reduced.current ? 1 : 1 - Math.exp(-(other ? 3.4 : 5) * dt))
+    if (other) {
+      const mx = (x + other.x) / 2, mz = (z + other.z) / 2, l = Math.hypot(other.x - x, other.z - z) || 1, ax = (other.z - z) / l, az = -(other.x - x) / l
+      if (!o.side) {
+        // Whichever side has more room, and if both have plenty, the one that's nearer to where it is.
+        const room = (s) => { const h = world.castRay(new rapier.Ray({ x: mx, y: y + 1.6, z: mz }, { x: ax * s, y: 0.12, z: az * s }), 6, true, undefined, undefined, undefined, player.body); return Math.min(5.2, h ? (h.timeOfImpact ?? h.toi) - 0.3 : 6) }
+        const nearer = Math.sign((cx - mx) * ax + (cz - mz) * az) || 1
+        o.side = room(nearer) > 4.2 || room(nearer) >= room(-nearer) ? nearer : -nearer
+        o.back = Math.max(2.2, room(o.side))
+      }
+      const tall = three.aspect < 0.8 ? 1.25 : 1, back = Math.min(o.back, 4.6 * tall)
+      // A little toward the visitor's side, so it's the keeper's face that's turned to the lens.
+      o.at = [mx + ax * o.side * back - ((other.x - x) / l) * back * 0.5, y + 1.75, mz + az * o.side * back - ((other.z - z) / l) * back * 0.5]
+      o.to = [mx, y + (three.aspect < 0.8 ? 0.35 : 0.55), mz]
+    } else if (o.talk < 0.02) o.side = 0
+    if (o.talk > 0.002 && o.at) { three.position.lerp(scratch.set(...o.at), o.talk); lookAt.lerp(scratch.set(...o.to), o.talk) }
     if (arrival.active) {
       three.position.lerp(arrival.camera, arrival.blend)
       lookAt.lerp(arrival.look, arrival.blend)

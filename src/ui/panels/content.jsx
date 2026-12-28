@@ -95,6 +95,38 @@ export function ProjectCard({ project }) {
   )
 }
 
+// The big card at the top of the classic view, for the project marked `featured`.
+export function FeaturedProject({ project }) {
+  const [first, ...more] = project.images, picture = 'w-full rounded-2xl object-cover object-top ring-1 ring-cream/15'
+  return (
+    <article className="overflow-hidden rounded-3xl border bg-gradient-to-br from-[#0e3b3c] to-[#0e3b3c]/40 p-5 sm:p-8" style={{ borderColor: `${project.color}66` }}>
+      <p className="inline-flex items-center gap-2 rounded-full bg-night/50 px-3 py-1 text-xs font-bold text-apricot ring-1 ring-apricot/40">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-lagoon shadow-[0_0_8px_rgb(47_183_168)]" /> {project.label}
+      </p>
+      <h3 className="mt-3 font-display text-3xl leading-tight font-extrabold sm:text-4xl">{project.title}</h3>
+      <p className="mt-2 max-w-2xl text-lg text-cream/90">{project.summary}</p>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <img src={first.src} alt={first.alt} loading="lazy" width="1120" height="630" className={`${picture} aspect-video sm:col-span-2 sm:row-span-2 sm:h-full`} />
+        {more.map((i) => <img key={i.src} src={i.src} alt={i.alt} loading="lazy" width="1120" height="630" className={`${picture} aspect-video`} />)}
+      </div>
+      <div className="mt-6 grid gap-5 md:grid-cols-2">
+        {project.sections.map((s) => (
+          <div key={s.heading}>
+            <h4 className="font-display text-lg font-bold text-apricot">{s.heading}</h4>
+            <p className="mt-1 leading-relaxed text-cream/90">{s.text}</p>
+          </div>
+        ))}
+      </div>
+      <p className="hud-label mt-6 mb-2">Built with</p>
+      <ul className="flex flex-wrap gap-2" aria-label="Tech stack">{project.tech.map((t) => <li key={t} className="chip">{t}</li>)}</ul>
+      <div className="mt-6 flex flex-wrap gap-2.5">
+        <a href={project.demo} target="_blank" rel="noreferrer" className="btn-primary">Visit website <Arrow className="size-4" /></a>
+        <a href={project.github} target="_blank" rel="noreferrer" className="btn-ghost"><Github className="size-4" /> GitHub</a>
+      </div>
+    </article>
+  )
+}
+
 export function ContactLinks() {
   const rows = [
     ['Email', contact.email, `mailto:${contact.email}`, Mail],

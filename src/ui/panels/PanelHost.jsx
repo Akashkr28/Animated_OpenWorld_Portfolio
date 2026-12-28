@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'framer-motion'
 import Panel from '../Panel'
 import GuestbookPage from './GuestbookPage'
+import Talk from './Talk'
 import WorldMap from './WorldMap'
 import { Bio, ContactForm, ContactLinks, Credits, Education, ProjectCard, ResumeButton, Skills } from './content'
 import { profile, projects } from '../../data/portfolio'
@@ -17,6 +18,7 @@ function Body({ panel, onClose }) {
       </Panel>
     )
   }
+  if (panel.type === 'talk') return <Talk id={panel.id} onClose={onClose} />
   if (panel.type === 'about') {
     return (
       <Panel eyebrow={`${timeGreeting().title} I'm a ${profile.title.toLowerCase()}`} title={profile.name} onClose={onClose}>

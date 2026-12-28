@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Bio, ContactForm, ContactLinks, Credits, Education, ProjectCard, ResumeButton, Skills } from '../ui/panels/content'
+import { Bio, ContactForm, ContactLinks, Credits, Education, FeaturedProject, ProjectCard, ResumeButton, Skills } from '../ui/panels/content'
 import { milestones, profile, projects } from '../data/portfolio'
 import { timeGreeting } from '../lib/greeting'
 import { useGameStore } from '../store/useGameStore'
@@ -68,8 +68,9 @@ export default function ClassicView() {
         </Section>
 
         <Section id="projects" title="Projects">
-          <div className="grid gap-5 md:grid-cols-2">
-            {projects.map((p) => (
+          {projects.filter((p) => p.featured).map((p) => <FeaturedProject key={p.id} project={p} />)}
+          <div className="mt-5 grid gap-5 md:grid-cols-2">
+            {projects.filter((p) => !p.featured).map((p) => (
               <article key={p.id} className="rounded-3xl border border-cream/12 bg-cream/5 p-5">
                 <h3 className="font-display text-xl font-bold">{p.title}</h3>
                 <p className="mb-3 text-sm font-semibold text-apricot">{p.summary}</p>

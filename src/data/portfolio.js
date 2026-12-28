@@ -38,8 +38,35 @@ export const skills = [
   { group: 'Tools', items: ['Git', 'Linux', 'Jest', 'pytest', 'Postman', 'Swagger', 'Firebase', 'Twilio', 'Vercel', 'Netlify', 'Cloudinary', 'Figma'] },
 ]
 
-// One pedestal is created per project. Set github or demo to null to hide that link.
+// Projects without a `zone` stand in the Projects Gallery, in this order. One with a `zone` has a place of its own on the
+// island (see ZONES in game/world/layout.js). Set github or demo to null to hide that link.
+//
+// `sections` can take the place of `description`, and `images` that of `image`. `featured` gets the big card at the top of
+// the classic view.
 export const projects = [
+  {
+    id: 'kaanha',
+    zone: 'kaanha',
+    featured: true,
+    title: 'Kaanha Tours and Travels',
+    label: 'Major client project · Live',
+    summary: 'Website and billing system for a car hire and tour company in Jamshedpur, built solo as a freelancer.',
+    greeting: 'Chaliye, safar shuru karein! This is Kaanha Tours and Travels, a real client project Akash built.',
+    sections: [
+      { heading: 'For customers', text: 'Trip planner with fare estimates, tour packages with filters, enquiries, WhatsApp contact, and pre-booking with a refundable advance through Razorpay or UPI.' },
+      { heading: 'For staff', text: 'A private admin for bookings, trips, customers, drivers, rate cards, expenses, profit and loss, and PDF invoices. AI helpers for trip summaries, unusual charges and extra-charge suggestions.' },
+    ],
+    tech: ['React', 'TypeScript', 'Vite', 'Tailwind CSS', 'Node.js', 'Express', 'PostgreSQL', 'Prisma', 'Razorpay', 'Claude API'],
+    // Public pages only. Nothing from the admin, and no customer's details.
+    images: [
+      { src: '/projects/kaanha-home.webp', alt: 'Kaanha Tours and Travels home page, with clouds over a hill town behind the headline Every journey, planned like family.' },
+      { src: '/projects/kaanha-planner.webp', alt: 'Trip planner on the Kaanha website, with a route on one side and an estimated fare on the other' },
+      { src: '/projects/kaanha-packages.webp', alt: 'Tour packages on the Kaanha website, with filters beside cards for Puri, Darjeeling and Deoghar' },
+    ],
+    github: 'https://github.com/Akashkr28/Kaanha_Tours_and_Travels',
+    demo: 'https://kaanhatravels.com/',
+    color: '#ff9a3d',
+  },
   {
     id: 'checkgrid',
     title: 'CheckGrid',
@@ -65,18 +92,6 @@ export const projects = [
     color: '#2fb7a8',
   },
   {
-    id: 'tour-billing',
-    title: 'Tour & Travel Billing',
-    summary: 'Staff billing app for a travel company',
-    description: 'A staff-only billing and invoice web app for a tour and travel company, built solo as a freelancer from requirements through to deployment. AI-assisted features generate trip summaries, flag unusual charges and suggest line items, cutting manual checking for staff.',
-    tech: ['React', 'Node.js', 'Express', 'PostgreSQL', 'Prisma', 'Redis'],
-    image: '/projects/tour-billing.svg',
-    imageAlt: 'Illustration of an invoice beside a route line',
-    github: null,
-    demo: null,
-    color: '#ffc27a',
-  },
-  {
     id: 'shopfloor-sentinel',
     title: 'Shopfloor Sentinel',
     summary: 'Cyber health dashboard for factories',
@@ -95,7 +110,7 @@ export const milestones = [
   { when: '2013 – 2025', title: 'Commerce and finance', text: 'I earned a B.Com in Accountancy at Karim City College, then an MBA in Finance at IGNOU.' },
   { when: 'Sep 2022 – Present', title: 'Accounting at Phoenix Engineers', text: 'I work in accounting at Phoenix Engineers, where my interest in tools for finance and operations teams began.' },
   { when: 'Aug 2023 – Feb 2025', title: 'Learning full-stack development', text: 'I completed the Full Stack Web Development certification at Physics Wallah.' },
-  { when: 'Freelance', title: 'Freelance projects', text: 'I take on client projects alongside my studies, including a billing and invoicing system I built solo for a travel company.' },
+  { when: 'Freelance', title: 'Freelance projects', text: 'I take on client projects alongside my studies, including Kaanha Tours and Travels: a website and billing system I built solo for a car hire and tour company in Jamshedpur.' },
   { when: 'Jan 2026 – Present', title: 'MCA in AI & ML', text: 'I\'m studying for a Master of Computer Applications at Amity University Online, specialising in AI and machine learning.' },
   { when: '2026', title: 'Hackathons', text: 'I ranked 15th of 133 at the ChaiCode Chai Forms Hackathon, then built Shopfloor Sentinel for the TCS iON Hackathon.' },
   { when: 'Now', title: 'What I\'m working toward', text: 'I\'m building a RAG project and an AI-assisted bank reconciliation tool, and writing about what I learn on Hashnode.' },
@@ -126,6 +141,7 @@ export const zoneText = {
   spawn: { label: 'Welcome Plaza', short: 'Plaza' },
   about: { label: 'About Me', short: 'About' },
   projects: { label: 'Projects Gallery', short: 'Projects' },
+  kaanha: { label: 'Kaanha Travels', short: 'Kaanha' },
   journey: { label: 'Journey Path', short: 'Journey' },
   contact: { label: 'Contact Tower', short: 'Contact' },
 }
