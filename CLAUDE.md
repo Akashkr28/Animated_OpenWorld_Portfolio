@@ -51,6 +51,7 @@ Don't create a new material or download a texture when one of these fits.
 | Cut limestone: columns, carved tops, mouldings, squared blocks | `turned` and `block` in `ruins/blocks.js`, with `stoneSkin({ built: true })`. `jagged` breaks an end off |
 | Ivy | `vine`, `climb` and `hang` in `ruins/ivy.js`, with `leafMaterial` |
 | Snow on any lumpy shape | `capOn` in `grove/stones.js` |
+| Anything inside the cabin | `surfaceSkin` and `clothSkin` in `cabin/roomSkins.js`, built in `cabin/furnish.js` |
 | Clear crystal | `crystalMaterial` in `grove/crystal.js`. It traces light through its own planes, so change the shape there |
 | Smooth painted brick | `paintedBrick` in `cabin/materials.js`, as on the lighthouse |
 
@@ -119,6 +120,9 @@ Good to know:
 - The cabin's room lights itself, in `zones/cabin/indoors.js`. Anything in there wears `indoor(material)`, which shuts out the sky, lanterns and fog and adds
   the fire, two lamps, window light and soft shadows. The sun and moon only get in through `sunGate`. Moving or adding furniture (`furnish.js`) means updating the
   flat plates that cast its shadow there. The robot switches to the same light by himself. None of these are real lights, and nothing outdoors pays for them.
+- Its surfaces are in `zones/cabin/roomSkins.js`: `surfaceSkin` wears the same wood, stone and metal as outside plus plaster and leather, and `clothSkin` the tent's
+  weave. In `furnish.js`, flat parts go in the `mesher`, round ones in `Smooth` and cloth in `Fabric`, which keeps each down to one mesh. New colours go in `SURFACES`.
+- The room is drawn nearest first and before the island (`renderOrder` in `HouseInterior.jsx`). Losing that order costs about 2 ms a frame.
 - The room's windows are real openings, so weather must stay out by itself: use `sheltered` in `Weather.jsx`, never hide things while `player.indoors`.
 - Occlusion has separate settings for indoors (`INSIDE` in `occlusion.js`).
 - Kaanha Travels is a project with a `zone`: it stands at that zone's `site` in `ZONES`, but gets its keeper and conversation like the village's. It's in

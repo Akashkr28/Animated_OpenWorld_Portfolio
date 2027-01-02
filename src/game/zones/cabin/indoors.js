@@ -34,11 +34,11 @@ export const indoors = {
 // near a plate's edge is part hidden, more gradually the further the plate is from what it shades, as with any real lamp.
 const f = (v) => v.toFixed(3)
 const plate = (axis, at, centre, half) => `s = min(s, plate(p.${axis}, d.${axis}, p.${{ x: 'zy', y: 'xz', z: 'xy' }[axis]}, d.${{ x: 'zy', y: 'xz', z: 'xy' }[axis]}, ${f(at)}, vec4(${[...centre, ...half].map(f).join(', ')}), size));`
-const lying = { bed: plate('y', 0.46, BED, [1.15, 0.58]), desk: plate('y', 0.78, DESK, [0.41, 0.98]), stool: plate('y', 0.26, STOOL, [0.17, 0.17]), pot: plate('y', 0.42, PLANT, [0.2, 0.2]), stove: plate('y', 0.9, STOVE, [0.32, 0.32]), shelf: plate('y', 2.3, SHELF, [0.88, 0.17]) }
+const lying = { bed: plate('y', 0.46, BED, [1.15, 0.58]), desk: plate('y', 0.78, DESK, [0.41, 0.98]), stool: plate('y', 0.42, STOOL, [0.16, 0.16]), pot: plate('y', 0.42, PLANT, [0.2, 0.2]), stove: plate('y', 0.9, STOVE, [0.32, 0.32]), shelf: plate('y', 2.3, SHELF, [0.88, 0.17]) }
 const upright = {
   bed: [plate('z', BED[1] + 0.5, [BED[0], 0.36], [1.12, 0.24]), plate('x', BED[0] - 1.15, [BED[1], 0.55], [0.6, 0.5]), plate('x', BED[0] + 1.15, [BED[1], 0.35], [0.6, 0.31])],
   desk: [[-0.36, -0.92], [0.36, -0.92], [-0.36, 0.92], [0.36, 0.92]].map(([x, z]) => plate('z', DESK[1] + z, [DESK[0] + x, 0.4], [0.03, 0.37])),
-  stool: [plate('z', STOOL[1], [STOOL[0], 0.12], [0.04, 0.12])],
+  stool: [-0.1, 0.1].map((x) => plate('z', STOOL[1] + 0.06, [STOOL[0] + x, 0.22], [0.014, 0.2])),
   shelf: [plate('z', SHELF[1] - 0.1, [SHELF[0], 1.2], [0.88, 1.14])],
 }
 const all = (...lists) => lists.flat().join('\n    ')
@@ -145,7 +145,7 @@ export const ROOM_GLSL = /* glsl */ `
     float heat = lam * (0.05 + 0.95 * out_) / (1.15 + d2 * 0.24);
     heat /= 1.0 + heat * 1.3; // right beside it the wall is warm, not white
     if (heat > 0.002) heat *= fireShade(p, d) * (self > 0.5 ? 1.0 : mix(him(p, d, 0.3), 1.0, 0.3));
-    sum = vec3(1.0, 0.4, 0.105) * uBlaze * (heat * 5.9 + 0.1 * exp(-dist * 0.22));
+    sum = vec3(1.0, 0.4, 0.105) * uBlaze * (heat * 5.9 + 0.17 * exp(-dist * 0.19));
     if (uLamps > 0.01) {
       vec3 a = vec3(${DESK_LAMP.light.map(f).join(', ')}) - p, b = vec3(${BED_LAMP.light.map(f).join(', ')}) - p;
       float a2 = dot(a, a), b2 = dot(b, b);
@@ -180,30 +180,36 @@ const SHUT = THREE.ShaderChunk.lights_fragment_begin
         directLight.color *= sunGate(roomAt, sunward) * moonlit();
         if (directLight.color.r + directLight.color.b > 0.001) directLight.color *= sunShade(roomAt, sunward, 0.0);`)
 
-// Makes a material belong to the room. `gloss` is how much of a lamp it catches, and `sheer` lets daylight through cloth.
-export function indoor(material, { gloss = 0, sheer = 0 } = {}) {
+// Makes a material belong to the room. `wears` adds a surface to it, as shader code: see cabin/roomSkins.js. That code can set
+// `roomOpen`, how much light gets into the grain, `roomShine`, how much of a lamp it catches, and `roomSheer`, how much
+// daylight comes through from behind.
+export function indoor(material, wears = {}) {
+  const { key = 'plain', vertex = '', vertexHead = '', head = '', color = '', normal = '', uniforms = {} } = wears
   material.fog = false
-  material.customProgramCacheKey = () => `indoors-${gloss}-${sheer}`
+  material.customProgramCacheKey = () => `indoors-${key}`
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, indoors)
+    Object.assign(shader.uniforms, indoors, uniforms)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoom;\nuniform vec3 uRoomAt;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRoom;\nuniform vec3 uRoomAt;\n${vertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${vertex}
         vec4 stands = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           stands = instanceMatrix * stands;
         #endif
         vRoom = (modelMatrix * stands).xyz - uRoomAt;`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRoom;\n${ROOM_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRoom;\nfloat roomOpen = 1.0, roomShine = 0.0, roomSheer = 0.0;\n${ROOM_GLSL}\n${head}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <lights_fragment_begin>', `vec3 roomAt = vRoom;\n${SHUT}`)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '') // that's where the sky outside would have been added
       .replace('#include <opaque_fragment>', `
         vec3 facing = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-        outgoingLight += diffuseColor.rgb * roomLight(vRoom, facing, 0.0);
-        ${gloss ? `outgoingLight += roomGleam(vRoom, facing, normalize(vRoom + uRoomAt - cameraPosition), 26.0) * ${f(gloss)};` : ''}
-        ${sheer ? `outgoingLight += diffuseColor.rgb * uSkyIn * ${f(sheer)};` : ''}
+        outgoingLight = outgoingLight * mix(1.0, roomOpen, 0.5) + diffuseColor.rgb * roomLight(vRoom, facing, 0.0) * roomOpen;
+        if (roomShine > 0.005) outgoingLight += roomGleam(vRoom, facing, normalize(vRoom + uRoomAt - cameraPosition), mix(60.0, 9.0, roughnessFactor)) * roomShine;
+        outgoingLight += diffuseColor.rgb * uSkyIn * roomSheer;
         #include <opaque_fragment>`)
   }
   return material
@@ -243,7 +249,7 @@ export function updateIndoors() {
   u.uSkyIn.value.copy(sky)
   // The sun's patch on the floor lights the rest of the room too, when it's round on the side with windows.
   const entering = light.intensity * Math.max(Math.abs(light.dir.z), Math.max(0, light.dir.x) * 0.5) * (1 - env.night)
-  u.uBounce.value.copy(sky).multiplyScalar(0.125 - env.night * 0.02).add(warm.copy(light.color).multiplyScalar(entering * 0.03))
+  u.uBounce.value.copy(sky).multiplyScalar(0.18 - env.night * 0.04).add(warm.copy(light.color).multiplyScalar(entering * 0.03))
   const wild = 0.5 + Math.sin(t * 7.3) * 0.22 + Math.sin(t * 11.9 + 1) * 0.16 + Math.sin(t * 19.1 + 2) * 0.12
   u.uBlaze.value = (0.74 + (life.fire - 0.92) * 2.1 + wild * 0.34) * (0.3 + env.dark * 0.7) // someone builds it up at night
   u.uFlame.value.set(DOOR_OF_STOVE[0], DOOR_OF_STOVE[1] + Math.sin(t * 6.1) * 0.022 + Math.sin(t * 9.7 + 1) * 0.014, DOOR_OF_STOVE[2] + Math.sin(t * 5.2 + 2) * 0.03 + Math.sin(t * 8.3) * 0.016)

@@ -33,11 +33,12 @@ const FRONT = [
 ]
 const FURNITURE = [
   [[ROOM.desk[0], 0.4, ROOM.desk[1]], [0.85, 0.8, 2]],
-  [[ROOM.stool[0], 0.15, ROOM.stool[1]], [0.45, 0.3, 0.45]],
+  [[ROOM.stool[0], 0.22, ROOM.stool[1]], [0.4, 0.44, 0.4]],
   [[ROOM.bed[0], 0.33, ROOM.bed[1]], [2.4, 0.66, 1.26]],
   [[ROOM.shelf[0], 1.2, ROOM.shelf[1]], [1.82, 2.4, 0.4]],
   [[ROOM.plant[0], 0.3, ROOM.plant[1]], [0.5, 0.6, 0.5]],
   [[ROOM.stove[0], 0.5, ROOM.stove[1]], [0.6, 1, 0.6]],
+  [[-2.28, 0.18, 2.99], [0.54, 0.36, 0.42]], // firewood
 ]
 
 // The door wall, porch and door, hidden while the visitor is inside.
