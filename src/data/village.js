@@ -6,7 +6,7 @@
 // (game/world/layout.js) and a model in MODELS (game/zones/village/models.js). Nothing else needs touching: the path to
 // its door, the cleared ground, the lamp, collisions, the prompt and the conversation all follow from this.
 //
-// `plot` is where it stands on the half circle, from 0 at the left to 2 at the right as you arrive. A project with a `zone`
+// `plot` is where it stands on the half circle, from 0 at the left to 3 at the right as you arrive. A project with a `zone`
 // stands at that zone's `site` instead. `asks` renames the choices in its conversation.
 export const village = [
   {
@@ -14,6 +14,12 @@ export const village = [
     plot: 2,
     model: 'factory',
     keeper: { role: 'Safety guard', body: '#f0a81c', trim: '#27406e', wears: ['helmet', 'clipboard'] },
+  },
+  {
+    id: 'resume-tailor',
+    plot: 3,
+    model: 'tailor',
+    keeper: { role: 'Tailor', body: '#1763a8', trim: '#f0bf4c', wears: ['glasses', 'tape', 'pincushion', 'clipboard'] },
   },
   {
     id: 'kaanha',

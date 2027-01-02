@@ -105,7 +105,7 @@ The interface should feel like a carefully made game HUD, never a website pasted
 
 ## 10. Content
 
-- **Projects:** Kaanha Tours and Travels (a live website and billing system for a car hire and tour company in Jamshedpur, with its own zone), CheckGrid (a real-time grid of 1 million checkboxes), D.I.K.S.H.A (a voice AI assistant portfolio page) and Shopfloor Sentinel (a cyber health dashboard for factories).
+- **Projects:** Kaanha Tours and Travels (a live website and billing system for a car hire and tour company in Jamshedpur, with its own zone), CheckGrid (a real-time grid of 1 million checkboxes), D.I.K.S.H.A (a voice AI assistant portfolio page), Shopfloor Sentinel (a cyber health dashboard for factories) and Resume Tailor (a web app that fits a resume to a job without making things up, with the evals that check it).
 - **Journey:** commerce and finance studies, accounting work at Phoenix Engineers, full-stack training, freelance projects, the MCA, hackathons and what I'm working towards now.
 - **Contact:** a contact form that sends straight to my inbox, plus email, LinkedIn, GitHub and a downloadable resume.
 

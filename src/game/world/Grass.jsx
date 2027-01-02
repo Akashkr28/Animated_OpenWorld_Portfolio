@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { NOT_REFLECTED } from './mirror'
 import { player } from '../player/playerState'
 import { distToEdge, distToPath, distToRiver, distToZone, heightAt, meadowColor, mulberry32, slopeAt, smoothstep, nearWalkway } from './heightfield'
-import { CAMP, insideHouse, nearSocial, porchHeight, millGrass, groveGrass, ruinGrass, fromHomes, roadsideGrass } from './layout'
+import { CAMP, insideHouse, nearSocial, porchHeight, millGrass, groveGrass, ruinGrass, fromHomes, mownGrass } from './layout'
 import { lampUniforms, POSTS_GLSL } from './lamps'
 import { world } from './uniforms'
 
@@ -166,7 +166,7 @@ function buildMaterial(robot, reach) {
 // winter's cleared snow has no room for.
 function growth(x, z, h, nearEdge) {
   if (h < 0.5 || h > 16 || slopeAt(x, z) > 0.72 || insideHouse(x, z, 0.9) || porchHeight(x - 0.15, z) > 0 || nearWalkway(x, z).gap < 0.15) return 0
-  const size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h) * roadsideGrass(x, z)
+  const size = smoothstep(0.5, 0.68, h) * smoothstep(16, 12, h) * mownGrass(x, z)
   if (!nearEdge && fromHomes(x, z) > 1) return nearSocial(x, z, 0.3) ? 0 : size
   const worn = Math.min(millGrass(x, z), groveGrass(x, z), ruinGrass(x, z), smoothstep(0.12, 0.9, fromHomes(x, z)))
   if (worn === 0) return 0

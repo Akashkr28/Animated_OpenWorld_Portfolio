@@ -111,7 +111,8 @@ Good to know:
 - Gusts up there come from `world/summit.js`: the flag, the sound and the blowing snow all follow `summit.gust`.
 - A path marked `late` in `PATHS` doesn't move trees or boulders. An ordinary new path reshuffles the whole island's.
 - The project village is driven by `src/data/village.js`. A project listed there gets a building and a keeper and loses its kiosk. A new kind of building
-  also needs a plan in `PLANS` (`world/layout.js`) and a model in `zones/village/models.js`, which lists the parts a model returns. `factory.js` is the example.
+  also needs a plan in `PLANS` (`world/layout.js`) and a model in `zones/village/models.js`, which lists the parts a model returns. `factory.js` and `tailor.js` are the examples.
+- A plan's `mown` keeps the grass short that many metres round its building (`mownGrass`). All four village plots are laid out; a fifth needs a new angle in `VILLAGE.plots`.
 - What a keeper says comes from the project's entry in `portfolio.js` (`ui/panels/Talk.jsx`), so never write project text anywhere else. What he wears comes from
   `zones/village/kit.js`, and his colours from the `body` and `trim` of `paintRobot`.
 - Trees in the village are cleared in `villageGreen`, after everything has been scattered. Clearing them any earlier moves every tree on the island.

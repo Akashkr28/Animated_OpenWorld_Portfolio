@@ -89,7 +89,72 @@ function scarf() {
   return mergeGeometries(list)
 }
 
+// Round brass spectacles, sitting over his own eyes, with arms back to his ears.
+function glasses() {
+  const list = [], brass = '#e0b04c', y = 0.322, z = 0.488
+  for (const q of [1, -1]) {
+    list.push(part(new THREE.TorusGeometry(0.112, 0.0115, 10, 40), brass, { at: [q * 0.155, y, z - 0.022], turn: [0, q * 0.3, 0], wear: 0.1 }))
+    const arm = new THREE.CatmullRomCurve3([[0.262, y + 0.03, z - 0.06], [0.37, y + 0.05, z - 0.11], [0.462, y + 0.05, 0.2], [0.49, y + 0.03, 0.04]].map(([a, b, c]) => new THREE.Vector3(a * q, b, c)))
+    list.push(part(new THREE.TubeGeometry(arm, 24, 0.0095, 8), brass, { wear: 0.1 }))
+  }
+  const bridge = new THREE.CatmullRomCurve3([[-0.05, y + 0.03, z - 0.004], [0, y + 0.05, z + 0.008], [0.05, y + 0.03, z - 0.004]].map((p) => new THREE.Vector3(...p)))
+  list.push(part(new THREE.TubeGeometry(bridge, 12, 0.0105, 8), brass))
+  return mergeGeometries(list)
+}
+
+// A tape measure round his neck, flat on his shoulders and hanging down his chest, marked off along both ends.
+function tape() {
+  const yellow = '#ffd23d', wide = 0.027, thick = 0.0045, V = (...p) => new THREE.Vector3(...p), at = [], across = []
+  // His chest swells out and in again: [height, radius], from build-character.mjs and measured from the joint.
+  const SHAPE = [[-0.44, 0.285], [-0.28, 0.345], [-0.12, 0.345], [0.02, 0.29], [0.1, 0.2]], radius = (y) => { for (let i = 1; i < SHAPE.length; i++) if (y <= SHAPE[i][0]) return THREE.MathUtils.lerp(SHAPE[i - 1][1], SHAPE[i][1], (y - SHAPE[i - 1][0]) / (SHAPE[i][0] - SHAPE[i - 1][0])); return 0.2 }
+  const chest = (x, y) => V(x, y, Math.sqrt(Math.max(0.01, radius(y) ** 2 - x * x)) + 0.014)
+  const tail = (q, low) => Array.from({ length: 15 }, (_, i) => chest(q * (0.155 + Math.sin(i * 0.5) * 0.006), low + (0.03 - low) * (i / 14)))
+  const loop = Array.from({ length: 27 }, (_, i) => { const a = Math.PI * (0.3 - (i / 26) * 1.6); return V(Math.cos(a) * 0.262, 0.128 - Math.max(0, Math.sin(a)) * 0.05, Math.sin(a) * 0.262) })
+  const right = tail(1, -0.36), left = tail(-1, -0.27)
+  at.push(...right, ...loop, ...left.reverse())
+  const curve = new THREE.CatmullRomCurve3(at), n = 130, p = [], index = [], path = curve.getSpacedPoints(n)
+  path.forEach((c, i) => {
+    const way = path[Math.min(n, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize(), out = V(c.x, 0, c.z).normalize(), flat = THREE.MathUtils.smoothstep(c.y, 0.03, 0.12)
+    const up = out.clone().lerp(V(0, 1, 0), flat).normalize(), side = way.clone().cross(up).normalize(), face = side.clone().cross(way).normalize()
+    across.push({ side, face })
+    for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) p.push(...c.clone().addScaledVector(side, u * wide).addScaledVector(face, v * thick).toArray())
+  })
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + ((k + 1) % 4); index.push(a, b, a + 4, b, b + 4, a + 4) }
+  index.push(0, 2, 1, 0, 3, 2, n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3)
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setIndex(index), strip = g.toNonIndexed()
+  strip.computeVertexNormals()
+  // Face it outward, whichever way round the strip was wound.
+  const nrm = strip.attributes.normal, first = V().fromBufferAttribute(nrm, 0), list = []
+  if (first.dot(across[0].face) < 0) { const q = strip.attributes.position; for (let i = 0; i < q.count; i += 3) { const b = V().fromBufferAttribute(q, i + 1), c = V().fromBufferAttribute(q, i + 2); q.setXYZ(i + 1, c.x, c.y, c.z); q.setXYZ(i + 2, b.x, b.y, b.z) } strip.computeVertexNormals() }
+  list.push(part(strip, yellow))
+  for (let i = 3; i < n - 2; i += 3) {
+    const { side, face } = across[i], turn = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, face.clone().cross(side), face)), long = i % 2 ? 0.026 : 0.038
+    list.push(part(new THREE.BoxGeometry(long, 0.0045, 0.002), '#3a2c1c', { at: path[i].clone().addScaledVector(face, thick + 0.0006).addScaledVector(side, wide - long / 2 - 0.002).toArray(), turn: [turn.x, turn.y, turn.z] }))
+  }
+  for (const i of [1, n - 1]) { const { side, face } = across[i], turn = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, face.clone().cross(side), face)); list.push(part(new RoundedBoxGeometry(wide * 2.15, 0.03, 0.016, 2, 0.005), '#aab3c2', { at: path[i].toArray(), turn: [turn.x, turn.y, turn.z], wear: 0.3 })) }
+  return mergeGeometries(list)
+}
+
+// A pincushion strapped to his right wrist, where he can reach it with the other hand.
+function pincushion() {
+  const way = [-Math.sin(0.3), -Math.cos(0.3)], far = 0.245, c = [way[0] * far, way[1] * far], list = [part(new THREE.TorusGeometry(0.104, 0.014, 10, 32).scale(1, 0.86, 1), '#3b4a5c', { at: [c[0], c[1], 0], turn: [Math.PI / 2, -0.3, 0] })]
+  const out = [-way[1], way[0]].map((v) => -v), heart = [c[0] + out[0] * 0.115, c[1] + out[1] * 0.115]
+  const ball = new THREE.SphereGeometry(0.072, 26, 18), p = ball.attributes.position
+  for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.09 * Math.exp(-((Math.sin(a * 3) * 3.4) ** 2)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * 0.68, p.getZ(i) * k) }
+  ball.computeVertexNormals()
+  const lean = Math.atan2(out[1], out[0]) - Math.PI / 2
+  list.push(part(ball, '#c8372f', { at: [heart[0], heart[1], 0], turn: [0, 0, lean] }))
+  ;['#ffd23d', '#f4f6fa', '#58b6f0', '#ffd23d', '#f4f6fa'].forEach((hex, k) => {
+    const a = k * 1.26 + 0.4, tilt = 0.34 + (k % 2) * 0.3, d = new THREE.Vector3(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt)).applyEuler(new THREE.Euler(0, 0, lean)), base = new THREE.Vector3(heart[0], heart[1], 0), turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d))
+    list.push(part(new THREE.CylinderGeometry(0.0028, 0.0028, 0.07, 6), '#aab3c2', { at: base.clone().addScaledVector(d, 0.075).toArray(), turn: [turn.x, turn.y, turn.z] }), part(new THREE.SphereGeometry(0.0115, 10, 8), hex, { at: base.clone().addScaledVector(d, 0.112).toArray() }))
+  })
+  return mergeGeometries(list)
+}
+
 export const KIT = {
+  glasses: { joint: 'head', build: glasses },
+  tape: { joint: 'root', build: tape },
+  pincushion: { joint: 'armR', build: pincushion },
   cap: { joint: 'head', build: cap },
   scarf: { joint: 'root', build: scarf },
   helmet: { joint: 'head', build: helmet },

@@ -17,14 +17,16 @@ export const ZONES = {
   contact: { x: 3, z: -46, radius: 11, color: '#2fb7a8', arrival: [2, -37] },
 }
 
-// The project village: three plots in a half circle behind the gallery, open toward the way in, with a gap for the trail
-// east. Trees are cleared and the ground levelled for all three, whether or not anything stands there yet.
-export const VILLAGE = { x: ZONES.projects.x, z: ZONES.projects.z, ring: 17.5, plots: [-0.9, -0.2, 0.74], pad: 4.6 }
+// The project village: four plots in a half circle behind the gallery, open toward the way in, with a gap for the trail
+// east. Trees are cleared and the ground levelled for all four, whether or not anything stands there yet.
+export const VILLAGE = { x: ZONES.projects.x, z: ZONES.projects.z, ring: 17.5, plots: [-0.9, -0.2, 0.74, 1.3], pad: 4.6 }
 export const plots = VILLAGE.plots.map((a) => { const x = VILLAGE.x + Math.cos(a) * VILLAGE.ring, z = VILLAGE.z + Math.sin(a) * VILLAGE.ring; return { a, x, z, turn: Math.atan2(VILLAGE.x - x, VILLAGE.z - z) } })
 // What each kind of building needs from the island: its footprint, the lamp by its door, and where its keeper stands.
 // Measured in metres from the middle of its floor, with +z out of the front.
 export const PLANS = {
   factory: { w: 5.4, d: 4.4, door: -0.75, lamp: [0.52, 2.12, 2.62], keeper: [1.75, 4.05] },
+  // The tailor's shop. `board` is where its checking board stands, and `spool` its giant reel of thread.
+  tailor: { w: 5, d: 4.2, door: 1.55, lamp: [0.72, 2.0, 2.56], keeper: [2.75, 4.2], board: [-3.45, 3.0, 0.42], spool: [3.5, 1.7], mown: 6, drips: [[-2.5, 2.5, 2.3, 2.42]] },
   // The travel office. `paths` are its forecourt, and `beams` the light thrown by its vehicles and its counter. `parked` is
   // the ground its vehicles cover, as [x, z, half width, half depth], and `drips` where rain runs off, as [from x, to x, y, z].
   travel: {
@@ -50,8 +52,10 @@ function roadsideGreen(x, z) {
   const { site } = ZONES.kaanha, from = { x: 0.5, z: 25 }, dx = site.x - 0.8 - from.x, dz = site.z - 2 - from.z, t = Math.min(1, Math.max(0, ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz)))
   return Math.hypot(x - ZONES.kaanha.x, z - ZONES.kaanha.z) < 11.5 || Math.hypot(x - site.x, z - site.z) < 6.8 || Math.hypot(from.x + dx * t - x, from.z + dz * t - z) < 3 + t * 2.6 ? 1 : 0
 }
-// The grass round it is kept short, so nothing on the forecourt is lost in it.
-export const roadsideGrass = (x, z) => { const t = Math.min(1, Math.max(0, (Math.hypot(x - ZONES.kaanha.x, z - ZONES.kaanha.z) - 10) / 4.5)); return 0.26 + 0.74 * t * t * (3 - 2 * t) }
+// The grass round it is kept short, so nothing on the forecourt is lost in it, and round any building whose plan says how far
+// it's `mown`. What's left of the grass's height, from 0 to 1.
+const MOWN = [[ZONES.kaanha.x, ZONES.kaanha.z, 10], ...homes.filter((h) => h.plan.mown).map((h) => [h.x, h.z, h.plan.mown])]
+export const mownGrass = (x, z) => MOWN.reduce((left, [cx, cz, r]) => { const t = Math.min(1, Math.max(0, (Math.hypot(x - cx, z - cz) - r) / 4.5)); return Math.min(left, 0.26 + 0.74 * t * t * (3 - 2 * t)) }, 1)
 // Open ground: none of the forest inside the half circle, a thin edge round the back of it, and all of it beyond.
 export function villageGreen(x, z) {
   const dx = x - VILLAGE.x, dz = z - VILLAGE.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx)

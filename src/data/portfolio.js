@@ -103,6 +103,20 @@ export const projects = [
     demo: 'https://shopfloor-sentinel.fly.dev/setup-factory',
     color: '#ff5c8a',
   },
+  {
+    id: 'resume-tailor',
+    title: 'Resume Tailor',
+    summary: 'Fits a resume to a job without making things up',
+    greeting: 'Welcome in! Resume Tailor fits a resume to a job, then checks every line against the original.',
+    // The numbers are the holdout results in the project's README.
+    description: 'A web app that tailors a resume to a job description without making things up, plus the eval suite that checks how often it still does. Every line it writes has to name the original lines it came from, and is checked against them by code and by an AI judge. On 8 unseen test cases, made-up claims fell from 84.6% of resume lines with the first prompt to 5.1% with the final one. Built with 30 fictional resume and job pairs, versioned prompts and saved runs.',
+    tech: ['TypeScript', 'React', 'Node.js', 'Express', 'PostgreSQL', 'Zod', 'Gemini API', 'Claude API', 'Vitest', 'Playwright', 'Docker', 'GitHub Actions'],
+    image: '/projects/resume-tailor.webp',
+    imageAlt: 'Resume Tailor home page, with the headline Fit a resume to a job without making things up, beside an example line marked not supported in red',
+    github: 'https://github.com/Akashkr28/resume-tailor-evals',
+    demo: 'https://resume-tailor-evals.onrender.com/',
+    color: '#6db3f2',
+  },
 ]
 
 // One stone per milestone, placed along the road in this order.
