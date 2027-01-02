@@ -120,6 +120,11 @@ Good to know:
 - The cabin's room lights itself, in `zones/cabin/indoors.js`. Anything in there wears `indoor(material)`, which shuts out the sky, lanterns and fog and adds
   the fire, two lamps, window light and soft shadows. The sun and moon only get in through `sunGate`. Moving or adding furniture (`furnish.js`) means updating the
   flat plates that cast its shadow there. The robot switches to the same light by himself. None of these are real lights, and nothing outdoors pays for them.
+- The room loads only when someone comes within 8 m of the door (`cabin/LazyInterior.jsx`), and is built a step a frame. Stepping inside goes through `enter()` in
+  `game/enter.js`, which waits for it. So nothing outside the room may import `furnish.js`, `roomSkins.js` or `HouseInterior.jsx`, or it all comes back to the first load.
+- Each piece of furniture has a number and a box in `PIECES` (`furnish.js`), which is how it fades out of the robot's way and glows when he can use it. Its collider goes in
+  `FURNITURE` in `AboutHouse.jsx`, which the camera looks past. Walls do stop the camera, which stays low, over his shoulder (`INDOOR` in `FollowCamera.jsx`).
+- `camera.inside` is the camera being in the cabin and `player.indoors` the robot. Anything to do with what's seen goes by the camera.
 - Its surfaces are in `zones/cabin/roomSkins.js`: `surfaceSkin` wears the same wood, stone and metal as outside plus plaster and leather, and `clothSkin` the tent's
   weave. In `furnish.js`, flat parts go in the `mesher`, round ones in `Smooth` and cloth in `Fabric`, which keeps each down to one mesh. New colours go in `SURFACES`.
 - The room is drawn nearest first and before the island (`renderOrder` in `HouseInterior.jsx`). Losing that order costs about 2 ms a frame.

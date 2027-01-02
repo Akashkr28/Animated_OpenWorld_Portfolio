@@ -3,10 +3,10 @@ import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { heightAt } from '../world/heightfield'
 import { HOUSE, ROOM, ZONES } from '../world/layout'
-import { player } from '../player/playerState'
+import { camera, seeThrough } from '../player/playerState'
 import { zoneText } from '../../data/portfolio'
 import { sfx } from '../../lib/audio'
-import HouseInterior from './HouseInterior'
+import LazyInterior from './cabin/LazyInterior'
 import ZoneMarker from './ZoneMarker'
 import { env } from '../world/environment'
 import { NOT_REFLECTED } from '../world/mirror'
@@ -41,16 +41,17 @@ const FURNITURE = [
   [[-2.28, 0.18, 2.99], [0.54, 0.36, 0.42]], // firewood
 ]
 
-// The door wall, porch and door, hidden while the visitor is inside.
+// The camera may look through furniture, which fades, but never through a wall.
+const lookPast = (collider) => { if (!collider) return; seeThrough.add(collider.handle); return () => seeThrough.delete(collider.handle) }
+
+// The door wall, porch and door. The warm cards behind the front windows are only for the view from outside.
 function Front({ parts, snows, icicles }) {
-  const group = useRef()
-  useFrame(() => {
-    group.current.visible = !player.indoors
-  })
+  const cards = useRef()
+  useFrame(() => { cards.current.visible = !camera.inside })
   return (
-    <group ref={group}>
+    <group>
       <mesh geometry={parts.front} material={timber} castShadow receiveShadow />
-      <mesh geometry={parts.roomFront} material={room} />
+      <mesh ref={cards} geometry={parts.roomFront} material={room} />
       <mesh geometry={parts.glassFront} material={glass} layers={NOT_REFLECTED} />
       <Lantern geometry={parts.lamp} />
       <Door parts={parts} />
@@ -62,15 +63,16 @@ function Front({ parts, snows, icicles }) {
 // Opens a crack as the visitor comes near, and all the way once they're at the step.
 function Door({ parts }) {
   const hinge = useRef()
-  const wreath = useRef()
+  const wreath = useRef(), light = useRef()
   useFrame(() => {
+    light.current.visible = !camera.inside
     hinge.current.rotation.y = life.door
     wreath.current.visible = env.seasonMix.winter > 0.5
   })
   return (
     <group ref={hinge} position={[HINGE.x, 0, HINGE.z]}>
       <mesh geometry={parts.leaf} material={timber} castShadow receiveShadow />
-      <mesh geometry={parts.leafLight} material={room} />
+      <mesh ref={light} geometry={parts.leafLight} material={room} />
       <mesh ref={wreath} geometry={parts.leaves} material={timber} castShadow />
     </group>
   )
@@ -98,7 +100,7 @@ export default function AboutHouse() {
     updateCabinLight()
     updateIndoors()
     // From outside, each window shows a painted room. From inside they'd be in the way of the view.
-    cards.current.visible = !player.indoors
+    cards.current.visible = !camera.inside
   })
 
   return (
@@ -117,12 +119,11 @@ export default function AboutHouse() {
         <GroundLight />
         <Smoke />
         <SnowSlides />
-        <HouseInterior />
+        <LazyInterior />
       </group>
       <RigidBody type="fixed" colliders={false} position={[HOUSE.x, y, HOUSE.z]}>
-        {[...WALLS, ...FRONT, ...FURNITURE].map(([position, size]) => (
-          <CuboidCollider key={position.join()} args={size.map((v) => v / 2)} position={position} />
-        ))}
+        {[...WALLS, ...FRONT].map(([position, size]) => <CuboidCollider key={position.join()} args={size.map((v) => v / 2)} position={position} />)}
+        {FURNITURE.map(([position, size]) => <CuboidCollider key={position.join()} ref={lookPast} args={size.map((v) => v / 2)} position={position} />)}
         <CuboidCollider args={[W / 2, ROOF / 2, D / 2]} position={[0, H + ROOF / 2, 0]} />
       </RigidBody>
     </>

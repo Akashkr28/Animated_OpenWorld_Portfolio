@@ -13,7 +13,7 @@ let rainRequested = false
 // Compressed audio gains silence at both ends, so the file carries spare audio there and only
 // the middle loops. Everything inside repeats every RAIN_LOOP seconds, so the seam is inaudible.
 const OPEN_AIR = 20000
-const THROUGH_WALLS = 650
+const THROUGH_WALLS = 430
 const RAIN_URL = '/sounds/rain-loop.m4a'
 const RAIN_MARGIN = 0.5
 const RAIN_LOOP = 24
@@ -103,6 +103,20 @@ function start() {
 
   layer('water', 'bandpass', 900, 0.5)
 
+  // The stove: a low, uneven roar. Its crackles are made one by one in `setFire`.
+  const roar = ctx.createBiquadFilter()
+  roar.type = 'lowpass'
+  roar.frequency.value = 210
+  const roarGain = ctx.createGain()
+  roarGain.gain.value = 0
+  const roarSource = ctx.createBufferSource()
+  roarSource.buffer = noise
+  roarSource.loop = true
+  roarSource.playbackRate.value = 0.7
+  roarSource.connect(roar).connect(roarGain).connect(master)
+  roarSource.start()
+  bed.fire = { gain: roarGain }
+
   // The robot floating: a soft force field that throbs slowly, and quickens as he moves.
   // Two clean tones a fifth apart, kept away from the low notes that sound like a motor.
   const hover = ctx.createGain()
@@ -161,7 +175,7 @@ function start() {
   bed.night = { gain: night }
 }
 
-const LEVELS = { wind: 0.16, howl: 0.85, rain: 1.25, water: 0.11, night: 0.008, hover: 0.7 }
+const LEVELS = { wind: 0.16, howl: 0.85, rain: 1.25, water: 0.11, night: 0.008, hover: 0.7, fire: 0.45 }
 
 // Called every frame, so it only touches the layers that are passed in.
 export function setAmbience(levels) {
@@ -204,7 +218,25 @@ export function setIndoors(on) {
   indoors = on
   if (!ctx) return
   outdoors.frequency.setTargetAtTime(on ? THROUGH_WALLS : OPEN_AIR, ctx.currentTime, 0.18)
-  outdoorsLevel.gain.setTargetAtTime(on ? 0.6 : 1, ctx.currentTime, 0.18)
+  outdoorsLevel.gain.setTargetAtTime(on ? 0.3 : 1, ctx.currentTime, 0.18)
+}
+
+// How near the stove is, 0 to 1. Called a few times a second. Wood snaps in little runs, with quiet between them.
+let nextSnap = 0, run = 0
+export function setFire(level) {
+  setAmbience({ fire: level })
+  if (!ctx || ctx.state !== 'running' || level < 0.02 || ctx.currentTime < nextSnap) return
+  if (run-- <= 0) run = Math.floor(Math.random() * 5)
+  nextSnap = ctx.currentTime + (run > 0 ? 0.03 + Math.random() * 0.14 : 0.25 + Math.random() * 1.3)
+  const t = ctx.currentTime + Math.random() * 0.05, long = 0.012 + Math.random() ** 2 * 0.05, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
+  src.buffer = noise
+  f.type = 'bandpass'
+  f.frequency.value = 700 + Math.random() ** 1.5 * 3600
+  f.Q.value = 1.1
+  g.gain.setValueAtTime((0.3 + Math.random() ** 3 * 1.5) * level, t)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + long)
+  src.connect(f).connect(g).connect(master)
+  src.start(t, Math.random() * 3, long + 0.02)
 }
 
 export function thunder() {

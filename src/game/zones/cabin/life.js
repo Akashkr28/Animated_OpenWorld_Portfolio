@@ -18,6 +18,7 @@ export const life = {
 
 const NOTICES_AT = 6
 const AT_THE_STEP = 2.1
+const AT_THE_MAT = 1.45 // the same, from the inside
 const AJAR = 0.5
 const WIDE = 1.75 // clears the doorway, so the robot never walks through the leaf
 
@@ -50,7 +51,7 @@ export function updateLife(dt) {
   const near = away < NOTICES_AT && !player.indoors
   life.greet += ((near ? 1 : 0) - life.greet) * ease(2.2)
 
-  const target = away < AT_THE_STEP || player.indoors ? WIDE : near ? AJAR : 0
+  const target = away < (player.indoors ? AT_THE_MAT : AT_THE_STEP) ? WIDE : near ? AJAR : 0
   const moved = target !== life.target && life.target !== undefined
   life.target = target
   life.door += (target - life.door) * ease(target > AJAR ? 7 : 3.2)

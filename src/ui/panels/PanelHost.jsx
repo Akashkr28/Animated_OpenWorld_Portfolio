@@ -24,10 +24,6 @@ function Body({ panel, onClose }) {
       <Panel eyebrow={`${timeGreeting().title} I'm a ${profile.title.toLowerCase()}`} title={profile.name} onClose={onClose}>
         <Bio />
         <div className="mt-5"><ResumeButton /></div>
-        <h3 className={heading}>Education and certification</h3>
-        <Education />
-        <h3 className={heading}>Skills</h3>
-        <Skills />
       </Panel>
     )
   }

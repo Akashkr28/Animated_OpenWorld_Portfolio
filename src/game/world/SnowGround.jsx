@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { player } from '../player/playerState'
-import { indoors } from '../zones/cabin/indoors'
 import { cabinUniforms, LIGHT } from '../zones/cabin/materials'
 import { env } from './environment'
 import { CAMP_GLSL } from './campfire'
@@ -24,7 +23,7 @@ function sheet({ size, cell }, inner) {
   const n = Math.round(size / cell)
   const geometry = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
   const uAt = { value: new THREE.Vector2() }
-  const uniforms = { ...cabinUniforms, ...coverUniforms, uAt, uWindDir: world.uWindDir, uBlown: world.uBlown, uGale: world.uGale, uMoonDir: world.uMoonDir, uPaths: groundUniforms.uPaths, uWithin: indoors.uWithin }
+  const uniforms = { ...cabinUniforms, ...coverUniforms, uAt, uWindDir: world.uWindDir, uBlown: world.uBlown, uGale: world.uGale, uMoonDir: world.uMoonDir, uPaths: groundUniforms.uPaths }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.66, color: '#ccd5e6' })
   const fade = (size / 2).toFixed(1), hole = inner ? (inner.size / 2 - 1.5).toFixed(1) : null
   material.customProgramCacheKey = () => `snow-ground-${size}`
@@ -64,7 +63,7 @@ function sheet({ size, cell }, inner) {
       .replace('#include <common>', `#include <common>
         uniform float uSnow;
         uniform vec2 uWindDir, uBlown;
-        uniform float uGale, uWithin;
+        uniform float uGale;
         uniform vec3 uMoonDir;
         uniform sampler2D uPaths;
         varying vec3 vOn;
@@ -79,7 +78,7 @@ function sheet({ size, cell }, inner) {
         float lastingAt(float y) { return ${LASTING_GLSL}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // You can see it from inside, through the windows, but none of it lies in the room.
-        if (vOn.x - uHouse.x > -3.95 && vOn.x - uHouse.x < 3.95 + uWithin * 3.0 && abs(vOn.z - uHouse.z) < 3.45) discard;
+        if (abs(vOn.x - uHouse.x) < 3.95 && abs(vOn.z - uHouse.z) < 3.45) discard;
         // Edges crumble away instead of ending in a line.
         float torn = texture2D(uSnowMap, vOn.xz / 0.7).b * 0.05;
         // Over the mountain's rock they're torn finer, with grit showing through the last of the snow.

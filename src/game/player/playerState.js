@@ -14,7 +14,7 @@ export const player = {
   body: null, // rapier body, excluded from the camera's obstacle ray
 }
 
-export const camera = { yaw: 0 }
+export const camera = { yaw: 0, inside: false } // `inside` is the camera itself being in the cabin, which may be a moment after the robot
 
-// Colliders the camera looks past: trees clear themselves out of the way instead (see trees.js).
+// Colliders the camera looks past. Trees clear themselves out of the way instead (see trees.js), and the cabin's furniture fades.
 export const seeThrough = new Set()

@@ -164,7 +164,7 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
         #endif
         ${THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `$&
         #ifndef VEHICLE
-          if (atHome > 0.5) { vec3 sunward = normalize((vec4(directLight.direction, 0.0) * viewMatrix).xyz); directLight.color *= sunGate(roomAt, sunward) * moonlit() * sunShade(roomAt, sunward, 1.0); }
+          if (atHome > 0.5) { vec3 sunward = normalize((vec4(directLight.direction, 0.0) * viewMatrix).xyz); directLight.color *= sunGate(roomAt, sunward) * mix(moonlit() * vec3(0.72, 0.68, 0.62), vec3(0.62, 0.5, 0.36), uNight) * sunShade(roomAt, sunward, 1.0); }
         #endif`).replaceAll('( directLight.visible && receiveShadow )', '( directLight.visible && receiveShadow && atHome < 0.5 )').replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&
         directLight.color *= smoothstep(0.35, 0.8, distance(pointLight.position, (viewMatrix * vec4(uInside, 1.0)).xyz)) * (1.0 - atHome);`)}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -178,17 +178,17 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
         outgoingLight += diffuseColor.rgb * vec3(0.6, 0.78, 1.0) * uFill * (0.35 + 0.65 * max(dot(normal, eye), 0.0));
         vec3 worldN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
         #ifndef VEHICLE
-        if (atHome > 0.5) outgoingLight += diffuseColor.rgb * (roomLight(roomAt, worldN, 1.0) + uBounce * 0.9 * uNight + vec3(0.1, 0.05, 0.024) * uBlaze * uLamps) + roomGleam(roomAt, normalize((vec4(coatN, 0.0) * viewMatrix).xyz), -normalize((vec4(eye, 0.0) * viewMatrix).xyz), 40.0) * 0.5;
+        if (atHome > 0.5) outgoingLight += diffuseColor.rgb * (roomLight(roomAt, worldN, 1.0) * mix(vec3(1.0, 0.9, 0.75), vec3(1.12, 0.94, 0.74), uNight) + vec3(0.15, 0.085, 0.042) * uBlaze * uLamps) + roomGleam(roomAt, normalize((vec4(coatN, 0.0) * viewMatrix).xyz), -normalize((vec4(eye, 0.0) * viewMatrix).xyz), 40.0) * 0.5;
         else
         #endif
         outgoingLight += diffuseColor.rgb * campLight(cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, worldN);
         // His jets, seen only on what's low and faces down, and gone by the belt.
         float under = (1.0 - smoothstep(0.32, 0.62, vRest.y)) * clamp(0.35 - vRestN.y * 0.75, 0.0, 1.0);
-        outgoingLight += diffuseColor.rgb * vec3(0.12, 0.62, 0.85) * under * under * uPower * mix(0.12, 0.5, uNight);
+        outgoingLight += diffuseColor.rgb * vec3(0.12, 0.62, 0.85) * under * under * uPower * mix(0.12, 0.5, uNight) * (1.0 - atHome * 0.6);
         // The clear coat: what's around him, softly, and mostly where he curves away. Drops hold a sharper picture.
         vec3 back = normalize((vec4(reflect(-eye, coatN), 0.0) * viewMatrix).xyz);
         float slant = pow(1.0 - clamp(dot(coatN, eye), 0.0, 1.0), 4.0), coat = (1.0 - rubber) * (1.0 - chipped * 0.7) * (1.0 - frost) * (1.0 - seam) * (1.0 - steel * 0.5);
-        outgoingLight += surroundings(back, mix(2.3, 0.6, bead)) * coat * (0.045 + slant * 0.42 + bead * 0.13);
+        outgoingLight += surroundings(back, mix(2.3, 0.6, bead)) * mix(vec3(1.0), vec3(0.95, 0.72, 0.5), atHome) * coat * (0.045 + slant * 0.42 + bead * 0.13);
         #include <opaque_fragment>`)
   }
   m.customProgramCacheKey = () => (vehicle ? 'vehicle-paint' : 'robot-paint')

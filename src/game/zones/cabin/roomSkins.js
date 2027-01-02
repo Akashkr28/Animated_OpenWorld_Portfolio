@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { canvasMap, scratchMap, snowMap, surfaces } from '../../world/textures'
 import { world } from '../../world/uniforms'
-import { indoor, indoors } from './indoors'
+import { indoor, indoors, ROOM_GLSL } from './indoors'
 import { LEAN } from './materials'
 
 // What things in the cabin's room are made of. They read the same wood, metal, stone and cloth textures as the outside, lit
@@ -9,13 +9,26 @@ import { LEAN } from './materials'
 // surfaces in world/textures.js there are two more, drawn from noise, and a marker for boards that get walked on.
 export const PLASTER = 6, LEATHER = 7, TRODDEN = -1
 
+// Each piece of furniture can dissolve, so as not to hide the robot, and glow, when he's near enough to use it. Which piece a
+// vertex belongs to is in `aPiece`, numbered as in cabin/furnish.js.
+export const pieces = { uGone: { value: new Float32Array(11) }, uNear: { value: new Float32Array(11) } }
+const PIECE = {
+  head: 'uniform float uGone[11], uNear[11];\nvarying float vPiece;',
+  color: /* glsl */ `
+    int piece_ = int(vPiece + 0.5);
+    float gone_ = uGone[piece_];
+    if (gone_ > 0.01 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < gone_) discard;
+    roomGlow = vec3(1.0, 0.62, 0.26) * uNear[piece_];`,
+}
+
 const HASH = 'float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }'
 const SURFACE = {
-  key: 'surface', uniforms: { ...surfaces, ...scratchMap, ...snowMap },
-  vertexHead: 'attribute vec2 aUv;\nattribute vec3 aInfo;\nvarying vec2 vUvs;\nvarying vec3 vInfo;', vertex: 'vUvs = aUv;\nvInfo = aInfo;',
+  key: 'surface', uniforms: { ...surfaces, ...scratchMap, ...snowMap, uDamp: indoors.uDamp },
+  vertexHead: 'attribute vec2 aUv;\nattribute float aPiece;\nattribute vec3 aInfo;\nvarying vec2 vUvs;\nvarying vec3 vInfo;\nvarying float vPiece;', vertex: 'vUvs = aUv;\nvInfo = aInfo;\nvPiece = aPiece;',
   head: /* glsl */ `
     uniform highp sampler2DArray uSurfColor, uSurfDetail;
     uniform sampler2D uScratches, uSnowMap;
+    uniform float uDamp;
     varying vec2 vUvs;
     varying vec3 vInfo;
     float surfRough = 0.85, surfMetal = 0.0;
@@ -54,6 +67,19 @@ const SURFACE = {
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.012, clamp(scuff, 0.0, 1.0) * (0.22 + busy * 0.25));
           surfRough = clamp(surfRough * 0.72 + busy * 0.16 + scuff * 0.25, 0.25, 1.0);
           roomShine = 0.17 * (1.0 - surfRough);
+          // What the weather brings in: a wet patch by the door, thinning to drips further into the room.
+          if (uDamp > 0.01) {
+            vec2 from = (vRoom.xz - vec2(3.5, 0.0)) * vec2(0.62, 0.95);
+            float far_ = length(from), blot = texture2D(uSnowMap, vRoom.xz * 0.47 + 0.2).b * 0.7 + texture2D(uSnowMap, vRoom.xz * 1.9).b * 0.3;
+            vec2 cell_ = floor(vRoom.xz * 9.0), in_ = fract(vRoom.xz * 9.0) - 0.5;
+            float drip = rHash(cell_ + 5.0) < 0.34 * (1.0 - smoothstep(0.7, 1.9, far_)) ? 1.0 - smoothstep(0.1, 0.16, length(in_ - (vec2(rHash(cell_), rHash(cell_ + 2.0)) - 0.5) * 0.6) / (0.5 + rHash(cell_ + 9.0) * 0.8)) : 0.0;
+            float wet_ = max(smoothstep(0.0, 0.17, blot - 0.27 - far_ * 0.19), drip) * uDamp;
+            diffuseColor.rgb *= 1.0 - wet_ * 0.5;
+            roomWet = wet_;
+            surfRough = mix(surfRough, 0.16, wet_);
+            surfTilt *= 1.0 - wet_ * 0.8;
+            roomShine = mix(roomShine, 0.75, wet_);
+          }
         }
       } else if (layer == 3.0) {
         // No sky in here to mirror, so metal keeps some of its own colour and gets its gleam from the fire and lamps.
@@ -90,12 +116,15 @@ const SURFACE = {
   normal: 'if (!(dot(normal, normal) > 0.1)) normal = vec3(0.0, 0.0, 1.0); // a sliver with no direction would turn the whole screen black\nnormal = lean(normal, vUvs, surfTilt);\nroughnessFactor = surfRough;\nmetalnessFactor = surfMetal;',
 }
 
-// Woven cloth, from the tent's canvas. `aCloth` is [how coarse the threads are, how much daylight comes through].
+// Woven cloth, from the tent's own canvas. `aCloth` is [how coarse the threads are, how much daylight comes through, how freely it hangs].
 const CLOTH = {
-  key: 'cloth', uniforms: canvasMap,
-  vertexHead: 'attribute vec2 aUv, aCloth;\nvarying vec2 vWeave, vCloth;', vertex: 'vWeave = aUv;\nvCloth = aCloth;',
-  head: `uniform sampler2D uCanvas;\nvarying vec2 vWeave, vCloth;\nvec3 weave;\n${LEAN}`,
+  key: 'cloth', uniforms: { ...canvasMap, ...pieces, uTime: world.uTime, uWind: world.uWind },
+  vertexHead: 'attribute vec2 aUv;\nattribute vec3 aCloth;\nattribute float aPiece;\nuniform float uTime, uWind;\nvarying vec2 vWeave, vCloth;\nvarying float vPiece;',
+  // Whatever hangs stirs in the draught, its foot most, and more when it's blowing outside.
+  vertex: 'vWeave = aUv;\nvCloth = aCloth.xy;\nvPiece = aPiece;\nif (aCloth.z > 0.0) { float a_ = uTime * 1.05 + position.x * 1.7 + position.z * 2.3; transformed.xz += vec2(sin(a_ * 0.83 + 1.0) * 0.6, sin(a_) + 0.45 * sin(a_ * 1.9 + position.x * 3.0)) * aCloth.z * aCloth.z * (0.012 + uWind * 0.03); }',
+  head: `uniform sampler2D uCanvas;\nvarying vec2 vWeave, vCloth;\nvec3 weave;\n${PIECE.head}\n${LEAN}`,
   color: /* glsl */ `
+    ${PIECE.color}
     weave = texture2D(uCanvas, vWeave / (0.42 * vCloth.x)).rgb;
     float soiled = texture2D(uCanvas, vWeave.yx / 2.3).b;
     diffuseColor.rgb *= (0.62 + weave.b * 0.72) * (0.9 + soiled * 0.18);
@@ -106,6 +135,8 @@ const CLOTH = {
 
 const standard = (options) => new THREE.MeshStandardMaterial({ vertexColors: true, ...options })
 export const surfaceSkin = () => indoor(standard(), SURFACE)
+// The same for furniture, which can fade and glow. The walls and floor never do, and are quicker to draw without it.
+export const furnitureSkin = () => indoor(standard(), { ...SURFACE, key: 'furniture', uniforms: { ...SURFACE.uniforms, ...pieces }, head: `${PIECE.head}\n${SURFACE.head}`, color: `${PIECE.color}\n${SURFACE.color}` })
 export const clothSkin = (options) => indoor(standard({ side: THREE.DoubleSide, ...options }), CLOTH)
 
 // ---- Inside the stove. It's lit only by its own fire, so it has a light of its own: brick and iron glowing nearest the
@@ -204,4 +235,45 @@ export const steamSkin = () => new THREE.ShaderMaterial({
       gl_FragColor = vec4(uSkyIn * 0.5 + vec3(0.42, 0.22, 0.1) * uBlaze * (0.3 + uLamps * 0.7) + 0.05, a);
       #include <colorspace_fragment>
     }`,
+})
+
+// Dust, drifting in the warm air. Each speck only shows where light finds it: in a shaft of sun, or near the fire and lamps.
+export const dustSkin = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { ...indoors, uTime: world.uTime, uSunward: { value: new THREE.Vector3(0, 1, 0) }, uSunTint: { value: new THREE.Color() }, uPixels: { value: 600 } },
+  vertexShader: /* glsl */ `
+    attribute vec3 aSeed;
+    uniform float uTime, uPixels;
+    uniform vec3 uSunward, uSunTint;
+    varying vec3 vTint;
+    ${ROOM_GLSL}
+    void main() {
+      float t = uTime * (0.5 + aSeed.y * 0.5);
+      vec3 p = position + vec3(sin(t * 0.21 + aSeed.x * 40.0) * 0.5 + sin(t * 0.57 + aSeed.z * 30.0) * 0.12, sin(t * 0.17 + aSeed.z * 50.0) * 0.34, cos(t * 0.19 + aSeed.y * 60.0) * 0.45);
+      vec3 to = uFlame - p, lamp = vec3(-2.15, 1.35, -2.22) - p;
+      float beam = sunGate(p, uSunward), glow = 0.16 * uBlaze / (0.5 + dot(to, to)) + 0.1 * uLamps / (0.25 + dot(lamp, lamp) * 2.0);
+      vTint = uSunTint * beam * 0.28 + vec3(1.0, 0.5, 0.18) * glow;
+      vec4 view = modelViewMatrix * vec4(p, 1.0);
+      vTint *= smoothstep(0.35, 1.1, -view.z) * (0.45 + 0.55 * sin(t * 1.3 + aSeed.x * 60.0) * sin(t * 0.9 + aSeed.y * 20.0) + 0.3);
+      gl_PointSize = clamp((0.006 + aSeed.z * 0.007) * uPixels / max(-view.z, 0.3), 1.6, 7.0);
+      gl_Position = projectionMatrix * view;
+    }`,
+  fragmentShader: 'varying vec3 vTint;\nvoid main() { float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(max(vTint, vec3(0.0)) * a, 1.0);\n#include <colorspace_fragment>\n}',
+})
+// Sparks that snap off the logs and wink out on the way up.
+export const sparkSkin = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: world.uTime, uBlaze: indoors.uBlaze, uPixels: { value: 600 } },
+  vertexShader: /* glsl */ `
+    attribute vec3 aSeed;
+    uniform float uTime, uBlaze, uPixels;
+    varying float vHot;
+    void main() {
+      float life = fract(uTime * (0.35 + aSeed.x * 0.5) + aSeed.y), round_ = floor(uTime * (0.35 + aSeed.x * 0.5) + aSeed.y), k = fract(sin(round_ * 12.99 + aSeed.z * 78.2) * 43758.5);
+      vec3 p = vec3((aSeed.x - 0.5) * 0.16, -0.12 + life * 0.33, (aSeed.z - 0.5) * 0.24) + vec3(0.06, 0.0, (k - 0.5) * 0.2) * life;
+      vHot = step(0.45, k) * (1.0 - life) * uBlaze;
+      vec4 view = modelViewMatrix * vec4(p, 1.0);
+      gl_PointSize = clamp(0.006 * uPixels / max(-view.z, 0.3), 1.4, 6.0);
+      gl_Position = projectionMatrix * view;
+    }`,
+  fragmentShader: 'varying float vHot;\nvoid main() { gl_FragColor = vec4(vec3(1.0, 0.55, 0.16) * max(vHot, 0.0) * smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5)), 1.0);\n#include <colorspace_fragment>\n}',
 })

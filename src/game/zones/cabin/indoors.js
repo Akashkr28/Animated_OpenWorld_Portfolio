@@ -26,7 +26,7 @@ export const indoors = {
   uSkyIn: { value: new THREE.Color() }, // the sky, as seen in a window
   uBounce: { value: new THREE.Color() }, // what has been round the room a few times
   uBot: { value: new THREE.Vector3(0, -99, 0) },
-  uJets: { value: 0 }, uWithin: { value: 0 }, // 1 while the visitor is in here
+  uJets: { value: 0 }, uDamp: { value: 0 }, // how wet the floor is by the door
   uNight: world.uNight, uSnow: world.uSnow, ...snowMap,
 }
 
@@ -97,10 +97,10 @@ export const ROOM_GLSL = /* glsl */ `
     ${all(Object.values(lying))}
     return mix(s, 1.0, 0.12) * (self > 0.5 ? 1.0 : mix(him(p, d, 0.9), 1.0, 0.25));
   }
-  // Less light finds its way into a corner. The side toward you has no wall to see, so it isn't shaded for one.
+  // Less light finds its way into a corner.
   float corners(vec3 p, vec3 n) {
     vec3 a = abs(n);
-    float s = 1.0 - 0.42 * exp(-max(p.x + ${f(IN_X)}, 0.0) * 1.9) * (1.0 - a.x);
+    float s = 1.0 - 0.42 * exp(-max(${f(IN_X)} - abs(p.x), 0.0) * 1.9) * (1.0 - a.x);
     s *= 1.0 - 0.42 * exp(-max(${f(IN_Z)} - abs(p.z), 0.0) * 1.9) * (1.0 - a.z);
     return s * (1.0 - 0.34 * exp(-max(p.y - 0.07, 0.0) * 2.3) * (1.0 - a.y)) * (1.0 - 0.36 * exp(-max(${f(H)} - p.y, 0.0) * 1.7) * (1.0 - a.y));
   }
@@ -199,7 +199,7 @@ export function indoor(material, wears = {}) {
         #endif
         vRoom = (modelMatrix * stands).xyz - uRoomAt;`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRoom;\nfloat roomOpen = 1.0, roomShine = 0.0, roomSheer = 0.0;\n${ROOM_GLSL}\n${head}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRoom;\nfloat roomOpen = 1.0, roomShine = 0.0, roomSheer = 0.0;\nfloat roomWet = 0.0;\nvec3 roomGlow = vec3(0.0);\n${ROOM_GLSL}\n${head}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <lights_fragment_begin>', `vec3 roomAt = vRoom;\n${SHUT}`)
@@ -210,6 +210,10 @@ export function indoor(material, wears = {}) {
         outgoingLight = outgoingLight * mix(1.0, roomOpen, 0.5) + diffuseColor.rgb * roomLight(vRoom, facing, 0.0) * roomOpen;
         if (roomShine > 0.005) outgoingLight += roomGleam(vRoom, facing, normalize(vRoom + uRoomAt - cameraPosition), mix(60.0, 9.0, roughnessFactor)) * roomShine;
         outgoingLight += diffuseColor.rgb * uSkyIn * roomSheer;
+        // Standing water holds a little of the windows.
+        if (roomWet > 0.005) { float low_ = 1.0 - max(dot(facing, normalize(cameraPosition - uRoomAt - vRoom)), 0.0); outgoingLight += (uSkyIn * 0.75 + vec3(0.1, 0.045, 0.014) * uBlaze) * roomWet * (0.012 + 0.5 * low_ * low_ * low_); }
+        // A soft warm edge, round whatever can be used from here.
+        if (roomGlow.r > 0.002) { float edge_ = 1.0 - abs(dot(facing, normalize(cameraPosition - uRoomAt - vRoom))); outgoingLight += roomGlow * (0.07 + edge_ * edge_ * 0.5 + diffuseColor.rgb * 0.5); }
         #include <opaque_fragment>`)
   }
   return material
@@ -256,7 +260,7 @@ export function updateIndoors() {
   u.uLamps.value = THREE.MathUtils.smoothstep(env.dark, 0.15, 0.7)
   if (player.indoors) u.uBot.value.set(player.position.x, player.position.y + player.raise, player.position.z).sub(u.uRoomAt.value)
   else u.uBot.value.set(0, -99, 0)
-  u.uWithin.value = player.indoors ? 1 : 0
+  u.uDamp.value = Math.max(env.wet, winter * (0.4 + env.rain * 0.6))
   u.uJets.value = player.indoors && !player.sleeping ? 0.3 + env.dark * 0.5 : 0
 }
 export const ROOM_BOX = new THREE.Vector4(HOUSE.x, HOUSE.z, HOUSE.halfW, HOUSE.halfD)

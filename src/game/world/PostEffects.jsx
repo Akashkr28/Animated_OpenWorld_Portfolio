@@ -7,7 +7,7 @@ import { env } from './environment'
 import { AO_GLSL, Occlusion } from './occlusion'
 import { ROOM_BOX } from '../zones/cabin/indoors'
 import { heightAt } from './heightfield'
-import { player } from '../player/playerState'
+import { camera as view, player } from '../player/playerState'
 import { thrust } from '../player/thrust'
 import { summit } from './summit'
 import { world } from './uniforms'
@@ -119,7 +119,7 @@ const MIST = /* glsl */ `
     vec3 at = (uCameraWorld * vec4(view.xyz / view.w, 1.0)).xyz;
     vec3 eye = uCameraWorld[3].xyz, gaze = normalize(at - eye);
     // From inside the cabin there's weather beyond the windows, but none in the room.
-    bool home = uInRoom > 0.5 && depth < 0.9999 && at.x > uRoom.x - uRoom.z && abs(at.z - uRoom.y) < uRoom.w;
+    bool home = uInRoom > 0.5 && depth < 0.9999 && abs(at.x - uRoom.x) < uRoom.z && abs(at.z - uRoom.y) < uRoom.w;
     // A bank of sea mist along the horizon, the same colour over sky and water, so the line between
     // them dissolves. Thicker in some directions than others.
     float around_ = atan(gaze.z, gaze.x), bank = 0.75 + 0.25 * sin(around_ * 3.0 + 1.0) * sin(around_ * 7.0);
@@ -193,7 +193,7 @@ class MistEffect extends Effect {
 
   // Runs after the scene is drawn and just before this effect is.
   update(renderer) {
-    if (this.uniforms.get('uCreases').value > 0 && this.depth && this.camera) this.occlusion.render(renderer, this.depth, this.camera, player.indoors)
+    if (this.uniforms.get('uCreases').value > 0 && this.depth && this.camera) this.occlusion.render(renderer, this.depth, this.camera, view.inside)
   }
 
   dispose() {
@@ -205,7 +205,7 @@ class MistEffect extends Effect {
     const u = this.uniforms
     this.camera = camera
     u.get('uCreases').value = rich ? 1 : 0
-    u.get('uInRoom').value = player.indoors ? 1 : 0
+    u.get('uInRoom').value = view.inside ? 1 : 0
     u.get('uAutumnMist').value = env.seasonMix.autumn
     // By day plenty of light still finds its way into corners, and it has no colour of its own. Only at
     // night do they go deep blue.

@@ -1,10 +1,10 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { player } from './player/playerState'
-import { interactables, LANDMARKS, stones, ZONES } from './world/layout'
+import { HOUSE, interactables, LANDMARKS, ROOM, stones, ZONES } from './world/layout'
 import { distToRiver } from './world/heightfield'
 import { discoveries } from '../data/portfolio'
-import { setAmbience, setIndoors } from '../lib/audio'
+import { setAmbience, setFire, setIndoors } from '../lib/audio'
 import { useGameStore } from '../store/useGameStore'
 
 const REVEAL_RADIUS = 3.8
@@ -44,6 +44,7 @@ export default function Systems() {
       }
     }
     setIndoors(player.indoors)
+    setFire(player.indoors ? 1 / (1 + Math.hypot(HOUSE.x + ROOM.stove[0] - x, HOUSE.z + ROOM.stove[1] - z) * 0.22) : 0)
     setAmbience({ water: 1 - Math.min(1, Math.max(0, distToRiver(x, z)) / 30) })
 
     for (const stone of stones) {
