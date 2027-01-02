@@ -116,6 +116,11 @@ Good to know:
 - What a keeper says comes from the project's entry in `portfolio.js` (`ui/panels/Talk.jsx`), so never write project text anywhere else. What he wears comes from
   `zones/village/kit.js`, and his colours from the `body` and `trim` of `paintRobot`.
 - Trees in the village are cleared in `villageGreen`, after everything has been scattered. Clearing them any earlier moves every tree on the island.
+- The cabin's room lights itself, in `zones/cabin/indoors.js`. Anything in there wears `indoor(material)`, which shuts out the sky, lanterns and fog and adds
+  the fire, two lamps, window light and soft shadows. The sun and moon only get in through `sunGate`. Moving or adding furniture (`furnish.js`) means updating the
+  flat plates that cast its shadow there. The robot switches to the same light by himself. None of these are real lights, and nothing outdoors pays for them.
+- The room's windows are real openings, so weather must stay out by itself: use `sheltered` in `Weather.jsx`, never hide things while `player.indoors`.
+- Occlusion has separate settings for indoors (`INSIDE` in `occlusion.js`).
 - Kaanha Travels is a project with a `zone`: it stands at that zone's `site` in `ZONES`, but gets its keeper and conversation like the village's. It's in
   `zones/travel/`, loaded on its own after the island. Its builders are generators, and every `yield` lets a frame go by, so keep one between heavy steps.
 - A zone marked `late` in `ZONES` can't reshape ground or move trees elsewhere. `Scatter.jsx` places everything by `heightBefore`, the ground before the travel stop.

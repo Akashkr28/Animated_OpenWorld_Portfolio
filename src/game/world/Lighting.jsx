@@ -5,13 +5,12 @@ import SkyLight from './SkyLight'
 import { world } from './uniforms'
 import { env, updateEnvironment } from './environment'
 import { flicker, LAMPS } from './lamps'
-import { camera, player } from '../player/playerState'
+import { player } from '../player/playerState'
 import { arrival } from '../Arrival'
 import { thrust } from '../player/thrust'
 import { prefersReducedMotion } from '../../lib/device'
 
 const THRUST = 1.15 // the jets' glow on the ground
-const INDOOR_LAMP = 5
 
 const SHADOW_REACH = 38 // metres of shadow around the player, each way
 const SHADOW_MAP = 3072
@@ -20,10 +19,7 @@ const SUN_DISTANCE = 90
 // With the environment map on, most of the sky fill comes from it and the hemisphere only tops it up.
 const FILL_FROM_SKY = 0.75
 
-const INDOOR_SUN = 0.35 // the wall facing the camera is hidden indoors, so the sun would flood in
-const INDOOR_FILL = 0.75
-
-const JET = new THREE.Color('#4fdcff'), LAMP = new THREE.Color('#a9dcff')
+const JET = new THREE.Color('#4fdcff')
 const UP = new THREE.Vector3(0, 1, 0)
 const right = new THREE.Vector3(), above = new THREE.Vector3(), moved = new THREE.Vector3()
 const anchor = new THREE.Vector3(), centre = new THREE.Vector3()
@@ -69,7 +65,6 @@ export default function Lighting({ shadows, skyLight }) {
   const lantern = useRef()
   const scene = useThree((s) => s.scene)
   const reduced = useRef(prefersReducedMotion())
-  const inside = useRef(0)
   const frame = useRef(0)
 
   useFrame((_, rawDt) => {
@@ -81,40 +76,30 @@ export default function Lighting({ shadows, skyLight }) {
     scene.fog.near = world.uFogNear.value
     scene.fog.far = world.uFogFar.value
 
-    inside.current += ((player.indoors ? 1 : 0) - inside.current) * Math.min(1, dt * 5)
-    const sunHere = THREE.MathUtils.lerp(1, INDOOR_SUN, inside.current)
-    const fillHere = env.skyI * THREE.MathUtils.lerp(1, INDOOR_FILL, inside.current)
-
+    // It's always the light outdoors. The cabin keeps it out by itself, all but what comes in at the windows.
     const light = sun.current
     light.color.copy(env.light.color)
-    light.intensity = env.light.intensity * sunHere
+    light.intensity = env.light.intensity
     // Full strength in clear weather: the sky fill is what keeps shade readable.
     light.shadow.intensity = (1 - Math.max(0, env.cloud - 0.15) * 0.8) * (env.sun.y > 0.02 ? env.sunUp : 1)
     hemi.current.color.copy(env.sky)
     hemi.current.groundColor.copy(env.ground)
-    hemi.current.intensity = fillHere * (skyLight ? 1 - FILL_FROM_SKY : 1) + env.flash * 3
-    scene.environmentIntensity = (fillHere * FILL_FROM_SKY) / Math.PI + env.flash * 0.3 // same scale as the hemisphere
+    hemi.current.intensity = env.skyI * (skyLight ? 1 - FILL_FROM_SKY : 1) + env.flash * 3
+    scene.environmentIntensity = (env.skyI * FILL_FROM_SKY) / Math.PI + env.flash * 0.3 // same scale as the hemisphere
 
     followPlayer(light, env.light.dir)
     // Redrawing the whole forest into the shadow map is costly, and soft edges hide a skipped frame.
     light.shadow.needsUpdate = frame.current++ % 2 === 0
 
     // The robot's jets light the ground just under him, brighter with speed and out when he sleeps.
-    // Indoors the same light moves up beside him instead, because the room's walls hide the sky.
+    // Indoors the room works out its own light, this included (zones/cabin/indoors.js).
     const jets = lantern.current, at = player.position
-    if (player.indoors) {
-      jets.position.set(at.x + Math.sin(camera.yaw) * 1.6, at.y + 2.2, at.z + Math.cos(camera.yaw) * 1.6)
-      jets.color.copy(LAMP)
-      jets.distance = 20
-      jets.intensity = env.dark * INDOOR_LAMP
-    } else {
-      const flutter = 1 + Math.sin(world.uTime.value * 23) * 0.05 + Math.sin(world.uTime.value * 37) * 0.04
-      // From well up inside him: near the ground it would burn a white spot there and light him from below.
-      jets.position.set(at.x, at.y + arrival.offset.y + player.raise + 0.85, at.z)
-      jets.color.copy(JET)
-      jets.distance = 4.6
-      jets.intensity = player.sleeping ? 0 : THRUST * flutter * (0.1 + env.dark * 0.9) * (0.55 + thrust.power * 0.45)
-    }
+    const flutter = 1 + Math.sin(world.uTime.value * 23) * 0.05 + Math.sin(world.uTime.value * 37) * 0.04
+    // From well up inside him: near the ground it would burn a white spot there and light him from below.
+    jets.position.set(at.x, at.y + arrival.offset.y + player.raise + 0.85, at.z)
+    jets.color.copy(JET)
+    jets.distance = 4.6
+    jets.intensity = player.sleeping || player.indoors ? 0 : THRUST * flutter * (0.1 + env.dark * 0.9) * (0.55 + thrust.power * 0.45)
   })
 
   return (

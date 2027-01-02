@@ -157,7 +157,7 @@ function RainHaze() {
   useEffect(() => () => parts.forEach(({ g, m }) => { g.dispose(); m.dispose() }), [parts])
   useFrame(({ camera }) => {
     const rain = env.rain * (1 - env.seasonMix.winter)
-    group.current.visible = rain > 0.02 && !player.indoors
+    group.current.visible = rain > 0.02
     group.current.position.set(camera.position.x, player.position.y, camera.position.z)
     for (const { m } of parts) m.uniforms.uRain.value = rain
   })
@@ -381,6 +381,7 @@ function WindParticles({ count }) {
           varying vec2 vUv;
           varying vec4 vSeed;
           varying float vFade;
+          ${SHELTER}
           void main() {
             const float box = 56.0;
             vec3 w = vec3(uWindDir.x, 0.0, uWindDir.y);
@@ -397,7 +398,7 @@ function WindParticles({ count }) {
             vFade = smoothstep(0.1, 0.32, uWind);
             vUv = aCorner;
             vSeed = aSeed;
-            gl_Position = projectionMatrix * viewMatrix * vec4(p + offset, 1.0);
+            gl_Position = sheltered(p) > 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + offset, 1.0);
           }`}
         fragmentShader={/* glsl */ `
           uniform float uNight, uSpring, uAutumn;

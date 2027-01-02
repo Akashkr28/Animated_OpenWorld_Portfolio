@@ -12,6 +12,7 @@ import { env } from '../world/environment'
 import { NOT_REFLECTED } from '../world/mirror'
 import { buildCabin, D, DOOR_H, DOOR_W, H, HINGE, T, W } from './cabin/cabin'
 import { GroundLight, Lantern, Smoke, SnowSlides } from './cabin/CabinLife'
+import { updateIndoors } from './cabin/indoors'
 import { life, updateLife } from './cabin/life'
 import { glass, ice, room, snow, timber, updateCabinLight } from './cabin/materials'
 import { buildIcicles, buildSnow } from './cabin/snow'
@@ -89,11 +90,14 @@ function Winter({ snows, icicles }) {
 }
 
 export default function AboutHouse() {
-  const y = heightAt(HOUSE.x, HOUSE.z)
+  const y = heightAt(HOUSE.x, HOUSE.z), cards = useRef()
   const { parts, snows, icicles } = useMemo(() => ({ parts: buildCabin(), snows: buildSnow(), icicles: buildIcicles() }), [])
   useFrame((_, dt) => {
     if (updateLife(Math.min(dt, 0.1))) sfx('door')
     updateCabinLight()
+    updateIndoors()
+    // From outside, each window shows a painted room. From inside they'd be in the way of the view.
+    cards.current.visible = !player.indoors
   })
 
   return (
@@ -101,7 +105,7 @@ export default function AboutHouse() {
       <ZoneMarker zone={{ ...ZONES.about, x: HOUSE.x, z: HOUSE.z }} label={zoneText.about.label} height={11} base={6.6} />
       <group position={[HOUSE.x, y, HOUSE.z]}>
         <mesh geometry={parts.shell} material={timber} castShadow receiveShadow />
-        <mesh geometry={parts.room} material={room} />
+        <mesh ref={cards} geometry={parts.room} material={room} />
         <mesh geometry={parts.glass} material={glass} layers={NOT_REFLECTED} />
         <Winter snows={snows.house} icicles={icicles.house} />
         <mesh position-y={H + 0.03}>
@@ -112,7 +116,7 @@ export default function AboutHouse() {
         <GroundLight />
         <Smoke />
         <SnowSlides />
-        <HouseInterior height={H} />
+        <HouseInterior />
       </group>
       <RigidBody type="fixed" colliders={false} position={[HOUSE.x, y, HOUSE.z]}>
         {[...WALLS, ...FRONT, ...FURNITURE].map(([position, size]) => (

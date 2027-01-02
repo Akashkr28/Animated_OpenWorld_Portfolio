@@ -5,6 +5,7 @@ import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postpro
 import * as THREE from 'three'
 import { env } from './environment'
 import { AO_GLSL, Occlusion } from './occlusion'
+import { ROOM_BOX } from '../zones/cabin/indoors'
 import { heightAt } from './heightfield'
 import { player } from '../player/playerState'
 import { thrust } from '../player/thrust'
@@ -91,6 +92,8 @@ const MIST = /* glsl */ `
   uniform vec3 uBankColor;
   uniform vec2 uBankDrift;
   uniform float uBankPuff;
+  uniform vec4 uRoom; // the cabin: its middle, and half its size
+  uniform float uInRoom;
   float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float mNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -115,6 +118,8 @@ const MIST = /* glsl */ `
     vec4 view = uInverseProjection * vec4(vec3(uv, min(depth, 0.99999)) * 2.0 - 1.0, 1.0);
     vec3 at = (uCameraWorld * vec4(view.xyz / view.w, 1.0)).xyz;
     vec3 eye = uCameraWorld[3].xyz, gaze = normalize(at - eye);
+    // From inside the cabin there's weather beyond the windows, but none in the room.
+    bool home = uInRoom > 0.5 && depth < 0.9999 && at.x > uRoom.x - uRoom.z && abs(at.z - uRoom.y) < uRoom.w;
     // A bank of sea mist along the horizon, the same colour over sky and water, so the line between
     // them dissolves. Thicker in some directions than others.
     float around_ = atan(gaze.z, gaze.x), bank = 0.75 + 0.25 * sin(around_ * 3.0 + 1.0) * sin(around_ * 7.0);
@@ -129,8 +134,9 @@ const MIST = /* glsl */ `
     vec3 c = inputColor.rgb;
     if (uCreases > 0.0) {
       float shut = (1.0 - openness(uv, -view.z / view.w)) * uCreases * (1.0 - smoothstep(0.7, 1.6, max(c.r, c.g)));
-      c *= mix(vec3(1.0), uCreaseTone, clamp(shut, 0.0, 1.0));
+      c *= mix(vec3(1.0), home ? vec3(0.3, 0.27, 0.25) : uCreaseTone, clamp(shut, 0.0, 1.0));
     }
+    if (home) { outputColor = vec4(c, inputColor.a); return; }
     // Close by the air stays clear, so the robot and its surroundings keep their colour.
     float amount = (1.0 - exp(-uDensity * far * layer)) * smoothstep(mix(12.0, 7.0, uAutumnMist), mix(60.0, 34.0, uAutumnMist), far);
     c = mix(c, uMistColor, clamp(amount, 0.0, 0.8));
@@ -167,6 +173,8 @@ class MistEffect extends Effect {
         ['uBankColor', new THREE.Uniform(new THREE.Color())],
         ['uBankDrift', new THREE.Uniform(new THREE.Vector2())],
         ['uBankPuff', new THREE.Uniform(0)],
+        ['uRoom', new THREE.Uniform(ROOM_BOX)],
+        ['uInRoom', new THREE.Uniform(0)],
         ['uCreaseTone', new THREE.Uniform(new THREE.Color())],
         ['uOcclusion', new THREE.Uniform(null)],
         ['uOcclusionTexel', new THREE.Uniform(new THREE.Vector2())],
@@ -185,7 +193,7 @@ class MistEffect extends Effect {
 
   // Runs after the scene is drawn and just before this effect is.
   update(renderer) {
-    if (this.uniforms.get('uCreases').value > 0 && this.depth && this.camera) this.occlusion.render(renderer, this.depth, this.camera)
+    if (this.uniforms.get('uCreases').value > 0 && this.depth && this.camera) this.occlusion.render(renderer, this.depth, this.camera, player.indoors)
   }
 
   dispose() {
@@ -197,6 +205,7 @@ class MistEffect extends Effect {
     const u = this.uniforms
     this.camera = camera
     u.get('uCreases').value = rich ? 1 : 0
+    u.get('uInRoom').value = player.indoors ? 1 : 0
     u.get('uAutumnMist').value = env.seasonMix.autumn
     // By day plenty of light still finds its way into corners, and it has no colour of its own. Only at
     // night do they go deep blue.
@@ -206,13 +215,13 @@ class MistEffect extends Effect {
     const i = MIST_BY_TIME.findIndex(([t]) => t > time)
     const [t0, d0] = MIST_BY_TIME[Math.max(0, i - 1)], [t1, d1] = MIST_BY_TIME[Math.max(0, i)]
     const k = t1 > t0 ? (time - t0) / (t1 - t0) : 0
-    u.get('uDensity').value = (d0 + (d1 - d0) * k) * (1 - env.rain * 0.6) * (1 + env.seasonMix.autumn * 2.6) * (player.indoors ? 0 : 1) // autumn's lies thick and low, and storms already bring their own fog
-    u.get('uHaze').value = env.seasonMix.winter * 0.017 * (player.indoors ? 0 : 1) * (1 - summit.here * 0.8)
-    u.get('uSeaMist').value = player.indoors ? 0 : 0.97
+    u.get('uDensity').value = (d0 + (d1 - d0) * k) * (1 - env.rain * 0.6) * (1 + env.seasonMix.autumn * 2.6) // autumn's lies thick and low, and storms already bring their own fog
+    u.get('uHaze').value = env.seasonMix.winter * 0.017 * (1 - summit.here * 0.8)
+    u.get('uSeaMist').value = 0.97
     u.get('uSeaMistColor').value.copy(world.uHorizon.value).lerp(MIST_NIGHT, env.night * 0.55)
     u.get('uHazeColor').value.lerpColors(HAZE_DAY, HAZE_NIGHT, env.night).lerp(world.uHorizon.value, 0.35)
     // Fog settles where the visitor is, but not up a mountain: climb high enough and you look down on it.
-    const fog = player.indoors ? 0 : env.murk, gale = player.indoors ? 0 : env.gale, bank = u.get('uBank').value
+    const fog = env.murk, gale = env.gale, bank = u.get('uBank').value
     const floor = THREE.MathUtils.clamp(heightAt(player.position.x, player.position.z), 0.6, 9)
     bank.set(fog * 0.11 + gale * 0.045, bank.y + (floor - bank.y) * 0.03, 2.6 + gale * 3, fog * 0.016 + gale * 0.055)
     u.get('uBankPuff').value = Math.min(1, fog + gale * 0.7)

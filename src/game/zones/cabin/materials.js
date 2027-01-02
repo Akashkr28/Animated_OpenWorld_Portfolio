@@ -4,6 +4,7 @@ import { HOUSE, PORCH } from '../../world/layout'
 import { world } from '../../world/uniforms'
 import { env } from '../../world/environment'
 import { D, DOOR_H, DOOR_W, HINGE, PORCH_ROOF, W, WINDOWS } from './cabin'
+import { indoors } from './indoors'
 import { life } from './life'
 import { AO_LAYER, METAL_MASK, SNOW_GLSL, snowMap, surfaces } from '../../world/textures'
 import { CAMP_GLSL, campfire } from '../../world/campfire'
@@ -33,6 +34,7 @@ export const cabinUniforms = {
   ...coverUniforms,
   ...campfire,
   uTime: world.uTime,
+  uWithin: indoors.uWithin,
 }
 
 const f = (v) => v.toFixed(3)
@@ -212,11 +214,14 @@ const BLANKET = {
   head: /* glsl */ `
     uniform float uSnow;
     uniform vec3 uMoonDir;
+    uniform float uWithin;
     varying float vThick, vHere;
     varying vec2 vUvs;
     float snowPit, snowGlint, snowThin;
     ${SNOW_GLSL}`,
   color: /* glsl */ `
+    // The bank against the front wall goes when the wall does.
+    if (uWithin > 0.5 && vAt.x > ${f(W / 2 - 0.1)} && vAt.x < ${f(W / 2 + 3)} && abs(vAt.z) < ${f(D / 2 - 0.2)} && vAt.y > -1.0 && vAt.y < 2.0) discard;
     vec3 crumb = texture2D(uSnowMap, vUvs / 0.55).rgb;
     // The rim breaks into crumbs instead of ending in one clean curve.
     if (vThick < (0.012 + crumb.b * 0.06) * vHere) discard;`,

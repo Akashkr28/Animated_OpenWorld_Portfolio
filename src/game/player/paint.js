@@ -3,6 +3,7 @@ import { MIRROR_GLSL, mirror } from '../world/mirror'
 import { CAMP_GLSL, campfire } from '../world/campfire'
 import { env } from '../world/environment'
 import { scratchMap, snowMap } from '../world/textures'
+import { indoors, ROOM_GLSL } from '../zones/cabin/indoors'
 import { jetUniforms } from './thrust'
 
 // The robot's finish: painted metal under a clear coat, with seams, wear only where the model's colour alpha
@@ -11,6 +12,7 @@ export const skin = {
   uPorch: { value: new THREE.Vector4() }, uFill: { value: 0 }, // the porch lantern, and a faint fill so his dark side stays readable at night
   uBeads: { value: 0 }, uChill: { value: 0 }, // how wet and how frosted he is
   uInside: { value: new THREE.Vector3() }, // his middle, in the world
+  uHome: { value: 0 }, // 1 while he's in the cabin
   uRestAt: { value: new THREE.Matrix4() }, // from the model file's packed numbers to metres, standing at rest
 }
 
@@ -67,7 +69,7 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
   m.name = standard?.name ?? 'shell'
   if (vehicle) m.defines = { ...m.defines, VEHICLE: '' }
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, skin, mirror, scratchMap, snowMap, campfire, jetUniforms, dye, vehicle)
+    Object.assign(shader.uniforms, skin, mirror, scratchMap, snowMap, campfire, jetUniforms, indoors, dye, vehicle)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${REST}\nflat varying float vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${REST_AT}\nvPart = 0.0;\n#ifdef USE_SKINNING\nvPart = skinIndex.x;\n#endif`)
@@ -76,13 +78,21 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
         uniform vec4 uPorch;
         uniform vec3 uInside, uBody, uTrim;
         uniform vec2 uDyed;
-        uniform float uFill, uChill, uPower, uNight;
+        uniform float uFill, uChill, uPower;
+        #ifdef VEHICLE
+          uniform float uNight;
+        #endif
         uniform sampler2D uScratches;
         varying vec3 vRest, vRestN;
         flat varying float vPart;
         float worn = 0.0, chipped = 0.0, seam = 0.0, seamHigh = 0.0, frost = 0.0, bead = 0.0, steel = 0.0;
         ${MIRROR_GLSL}
         ${CAMP_GLSL}
+        #ifndef VEHICLE
+          ${ROOM_GLSL}
+        #endif
+        float atHome = 0.0; // in the cabin, where he's lit as the room is
+        vec3 roomAt = vec3(0.0);
         ${DROPS}
         // Where one panel of his shell meets the next. Only the white parts have any.
         float panels(vec3 p, float part) {
@@ -147,8 +157,19 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
         material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.035, bead);
         material.clearcoatRoughness += worn * 0.25;`)
       // The light his jets throw on the ground shines from inside him, and must not light him up from within.
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&
-        directLight.color *= smoothstep(0.35, 0.8, distance(pointLight.position, (viewMatrix * vec4(uInside, 1.0)).xyz));`))
+      .replace('#include <lights_fragment_begin>', `
+        #ifndef VEHICLE
+          roomAt = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz - uRoomAt;
+          atHome = inRoom(roomAt) ? 1.0 : 0.0;
+        #endif
+        ${THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `$&
+        #ifndef VEHICLE
+          if (atHome > 0.5) { vec3 sunward = normalize((vec4(directLight.direction, 0.0) * viewMatrix).xyz); directLight.color *= sunGate(roomAt, sunward) * moonlit() * sunShade(roomAt, sunward, 1.0); }
+        #endif`).replaceAll('( directLight.visible && receiveShadow )', '( directLight.visible && receiveShadow && atHome < 0.5 )').replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&
+        directLight.color *= smoothstep(0.35, 0.8, distance(pointLight.position, (viewMatrix * vec4(uInside, 1.0)).xyz)) * (1.0 - atHome);`)}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= 1.0 - atHome;
+        reflectedLight.indirectSpecular *= 1.0 - atHome;`)
       .replace('#include <opaque_fragment>', `
         vec3 eye = normalize(vViewPosition), to = (viewMatrix * vec4(uPorch.xyz, 1.0)).xyz + vViewPosition, coatN = clearcoatNormal;
         float away = length(to), power = uPorch.w * (1.0 - smoothstep(3.0, 8.0, away)) / (0.6 + away * away * 0.45);
@@ -156,6 +177,10 @@ export function paintRobot(standard, { body, trim, vehicle } = {}) {
         outgoingLight += vec3(1.0, 0.56, 0.22) * power * (diffuseColor.rgb * max(dot(normal, to) * 0.7 + 0.3, 0.0) + pow(max(dot(coatN, normalize(to + eye)), 0.0), 90.0) * 0.6);
         outgoingLight += diffuseColor.rgb * vec3(0.6, 0.78, 1.0) * uFill * (0.35 + 0.65 * max(dot(normal, eye), 0.0));
         vec3 worldN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+        #ifndef VEHICLE
+        if (atHome > 0.5) outgoingLight += diffuseColor.rgb * (roomLight(roomAt, worldN, 1.0) + uBounce * 0.9 * uNight + vec3(0.1, 0.05, 0.024) * uBlaze * uLamps) + roomGleam(roomAt, normalize((vec4(coatN, 0.0) * viewMatrix).xyz), -normalize((vec4(eye, 0.0) * viewMatrix).xyz), 40.0) * 0.5;
+        else
+        #endif
         outgoingLight += diffuseColor.rgb * campLight(cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, worldN);
         // His jets, seen only on what's low and faces down, and gone by the belt.
         float under = (1.0 - smoothstep(0.32, 0.62, vRest.y)) * clamp(0.35 - vRestN.y * 0.75, 0.0, 1.0);
@@ -184,7 +209,7 @@ export function glassVisor(material) {
       .replace('#include <common>', `#include <common>
         varying vec3 vFace, vFrom, vRest, vRestN;
         uniform vec3 uLightDir, uLightColor;
-        uniform float uPower;
+        uniform float uPower, uHome;
         ${MIRROR_GLSL}
         ${DROPS}`)
       .replace('#include <opaque_fragment>', `
@@ -192,7 +217,7 @@ export function glassVisor(material) {
         float water = drops(vRest.xy, 1.0, length(fwidth(vRest))), bead = smoothstep(0.0004, 0.0016, water) * step(0.3, vRestN.z);
         vec3 eye = normalize(vFrom), n = raised(normalize(vFace), -vFrom, water * 1.2), back = normalize((vec4(reflect(-eye, n), 0.0) * viewMatrix).xyz);
         float slant = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.0);
-        vec3 seen = surroundings(back, 0.0) * (0.16 + slant * 0.9 + bead * 0.16) + uLightColor * pow(max(dot(back, uLightDir), 0.0), 350.0) * 3.0;
+        vec3 seen = surroundings(back, 0.0) * (0.16 + slant * 0.9 + bead * 0.16) + uLightColor * pow(max(dot(back, uLightDir), 0.0), 350.0) * 3.0 * (1.0 - uHome);
         // A deeper colour under the glass keeps the reflections readable.
         if (vRest.y < 0.5) outgoingLight *= clamp(uPower * 1.8, 0.05, 1.0); // the nozzles go dark with his jets
         outgoingLight = mix(outgoingLight, outgoingLight * (0.72 - bead * 0.1) + seen, glassy);

@@ -59,6 +59,7 @@ export default function CharacterModel() {
     skin.uPorch.value.set(HOUSE.x + life.lamp.x, houseY + life.lamp.y, HOUSE.z + life.lamp.z, player.indoors ? 0 : life.lampPower * env.dark * 2.6)
     skin.uInside.value.copy(player.position).y += 0.85 + player.raise
     if (arrival.active) skin.uInside.value.add(arrival.offset)
+    skin.uHome.value = player.indoors ? 1 : 0
     skin.uFill.value = env.dark * (player.indoors ? 0 : 0.11)
     // Rain wets him quickly and he dries slowly, sooner by the stove.
     const rained = player.indoors || dryUnder(player.position.x, player.position.z) ? 0 : Math.min(1, env.rain * 1.5) * (1 - env.seasonMix.winter), { uBeads, uChill } = skin
